@@ -166,9 +166,7 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGetTelemetry(JNIEnv* env
     EngramTelemetry t = engine.telemetry();
     char buffer[512];
     snprintf(buffer, sizeof(buffer),
-             "{\"loaded\":%s,\"enabled\":%s,\"hits\":%llu,\"misses\":%llu}",
-             t.loaded ? "true" : "false",
-             t.enabled ? "true" : "false",
+             "{\"hits\":%llu,\"misses\":%llu}",
              static_cast<unsigned long long>(t.hits),
              static_cast<unsigned long long>(t.misses));
     return env->NewStringUTF(buffer);
