@@ -9,7 +9,7 @@ object EngramNative {
         }
     }
 
-    external fun nativeLoadModel(path: String, threads: Int, ctx: Int): Boolean
+    external fun nativeLoadModel(path: String, threads: Int, ctx: Int): ModelLoadResult
     external fun nativeUnloadModel()
     external fun nativeLoadCartridge(directory: String): Boolean
     external fun nativeUnloadCartridge()
@@ -19,7 +19,9 @@ object EngramNative {
         fun onToken(piece: String)
     }
 
-    external fun nativeGenerateStream(prompt: String, callback: NativeGenerationCallback): String
+    external fun nativeGenerateStream(prompt: String, temperature: Float, maxTokens: Int, nThreads: Int, callback: NativeGenerationCallback): String
     external fun nativeGetModelInfo(): String
     external fun nativeGetTelemetry(): String
 }
+
+data class ModelLoadResult(val success: Boolean, val message: String)

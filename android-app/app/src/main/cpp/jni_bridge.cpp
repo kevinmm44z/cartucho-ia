@@ -66,7 +66,9 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeBuildCartridge(
 
 JNIEXPORT jstring JNICALL
 Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* env, jclass,
-                                                                      jstring prompt, jobject callback) {
+                                                                      jstring prompt, jfloat temperature,
+                                                                       jint maxTokens, jint nThreads,
+                                                                       jobject callback) {
     const char* p=env->GetStringUTFChars(prompt,nullptr);
     std::string prompt_s(p?p:"");
     env->ReleaseStringUTFChars(prompt,p);
@@ -75,7 +77,12 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* e
     jmethodID on_token=env->GetMethodID(callback_class,"onToken","(Ljava/lang/String;)V");
 
     std::string generated;
-    engine.generateStream(prompt_s,
+    LLamaEngine::GenerationParams params;
+    params.temperature = static_cast<float>(temperature);
+    params.max_tokens = static_cast<int>(maxTokens);
+    params.n_threads = static_cast<int>(nThreads);
+    params.embeddings = false;
+    engine.generateStream(prompt_s, params,
         [&](const std::string& piece){
             generated += piece;
             if(on_token) {

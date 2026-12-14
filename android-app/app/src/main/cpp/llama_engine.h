@@ -24,14 +24,25 @@ public:
     using StreamCallback = std::function<void(const std::string&)>;
     using EventCallback = std::function<void(const std::string&)>;
 
+    struct GenerationParams {
+        int n_ctx = 2048;
+        int n_threads = 4;
+        int max_tokens = 256;
+        float temperature = 0.7f;
+        uint32_t seed = 0;
+        bool embeddings = false;
+    };
+
     bool loadModel(const std::string& path, int nThreads, int ctxSize);
     void unloadModel();
+    const std::string& lastError() const;
 
     bool loadCartridge(const std::string& dir);
     void unloadCartridge();
     void setCartridgeEnabled(bool enabled);
 
-    bool generateStream(const std::string& prompt, const StreamCallback& token_callback,
+    bool generateStream(const std::string& prompt, const GenerationParams& params,
+                        const StreamCallback& token_callback,
                         const EventCallback& event_callback);
 
     const EngramTelemetry telemetry() const;
@@ -57,4 +68,7 @@ private:
     uint64_t ctx_used_ = 0;
     uint64_t ctx_max_ = 0;
     std::vector<int> current_ids_;
+
+    void fail(const std::string& msg);
+    std::string last_error_;
 };

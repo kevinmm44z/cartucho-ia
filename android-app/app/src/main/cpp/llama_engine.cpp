@@ -20,8 +20,17 @@ LLamaEngine::~LLamaEngine() {
     unloadModel();
 }
 
+void LLamaEngine::fail(const std::string& msg) {
+    last_error_ = msg;
+}
+
+const std::string& LLamaEngine::lastError() const {
+    return last_error_;
+}
+
 bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) {
     unloadModel();
+    last_error_.clear();
 
     llama_backend_init();
 
@@ -31,6 +40,7 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
 
     model_ = llama_model_load_from_file(path.c_str(), model_params);
     if (!model_) {
+        fail("no se pudo cargar el modelo: " + path);
         return false;
     }
 
@@ -40,7 +50,7 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
     ctx_params.n_ubatch = 512;
     ctx_params.n_threads = nThreads;
     ctx_params.n_threads_batch = nThreads;
-    ctx_params.embeddings = true;
+    ctx_params.embeddings = false;
     ctx_params.cb_eval = eval_callback;
     ctx_params.cb_eval_user_data = this;
 
@@ -48,8 +58,10 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
     if (!context_) {
         llama_model_free(model_);
         model_ = nullptr;
+        fail("no se pudo inicializar el contexto: " + path);
         return false;
     }
+    llama_set_n_threads(context_, nThreads);
 
     info_.path = path;
     info_.n_embd = llama_model_n_embd(model_);
@@ -134,10 +146,13 @@ void LLamaEngine::applyResidualToTensor(ggml_tensor* tensor) {
 }
 
 bool LLamaEngine::generateStream(const std::string& prompt,
+                                 const GenerationParams& params,
                                  const StreamCallback& token_callback,
                                  const EventCallback& event_callback) {
+    last_error_.clear();
     if (!model_ || !context_) {
         event_callback("ERROR: no GGUF model loaded");
+        fail("no GGUF model loaded");
         return false;
     }
 
@@ -145,8 +160,11 @@ bool LLamaEngine::generateStream(const std::string& prompt,
         !reader_.compatible(info_.n_embd)) {
         event_callback("ERROR: cartridge hidden_size=" + std::to_string(reader_.hidden_size()) +
                        " incompatible with model n_embd=" + std::to_string(info_.n_embd));
+        fail("cartridge incompatible");
         return false;
     }
+
+    llama_kv_cache_clear(context_);
 
     const llama_vocab* vocab = llama_model_get_vocab(model_);
     std::vector<llama_token> prompt_tokens(prompt.size()+32);
@@ -154,6 +172,7 @@ bool LLamaEngine::generateStream(const std::string& prompt,
                            static_cast<int>(prompt_tokens.size()), true, true);
     if (n < 0) {
         event_callback("ERROR: llama_tokenize failed");
+        fail("llama_tokenize failed");
         return false;
     }
     prompt_tokens.resize(n);
@@ -162,17 +181,31 @@ bool LLamaEngine::generateStream(const std::string& prompt,
     llama_batch batch = llama_batch_get_one(prompt_tokens.data(), static_cast<int>(prompt_tokens.size()));
     if (llama_decode(context_, batch) != 0) {
         event_callback("ERROR: llama_decode prompt failed");
+        fail("llama_decode prompt failed");
         return false;
     }
 
-    llama_sampler_reset(sampler_);
+    llama_sampler_chain_params smpl_params = llama_sampler_chain_default_params();
+    llama_sampler* smpl = llama_sampler_chain_init(smpl_params);
+    if (!smpl) {
+        event_callback("ERROR: no se pudo crear el sampler");
+        fail("no se pudo crear el sampler");
+        return false;
+    }
+    if (params.temperature <= 0.0f) {
+        llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+    } else {
+        llama_sampler_chain_add(smpl, llama_sampler_init_temp(params.temperature));
+        llama_sampler_chain_add(smpl, llama_sampler_init_dist(params.seed));
+    }
+    llama_sampler_reset(smpl);
 
     auto started = std::chrono::steady_clock::now();
     int generated = 0;
 
-    while (generated < 128) {
-        llama_token token = llama_sampler_sample(sampler_, context_, -1);
-        llama_sampler_accept(sampler_, token);
+    while (generated < params.max_tokens) {
+        llama_token token = llama_sampler_sample(smpl, context_, -1);
+        llama_sampler_accept(smpl, token);
 
         if (llama_vocab_is_eog(vocab, token)) break;
 
@@ -187,6 +220,8 @@ bool LLamaEngine::generateStream(const std::string& prompt,
         if (llama_decode(context_, next) != 0) break;
         ++generated;
     }
+
+    llama_sampler_free(smpl);
 
     auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
     if (elapsed > 0.0) {

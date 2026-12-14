@@ -3,6 +3,7 @@ package com.cartuchoengram
 import android.content.Context
 import android.net.Uri
 import com.cartuchoengram.nativebridge.EngramNative
+import com.cartuchoengram.nativebridge.ModelLoadResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,9 +76,9 @@ class ModelDownloadManager(private val context: Context) {
             }
 
             if (partFile.renameTo(finalFile)) {
-                val loaded = EngramNative.nativeLoadModel(finalFile.absolutePath, 4, 2048)
-                state.value = if (loaded) ModelDownloadState.Loaded(finalFile.absolutePath)
-                    else ModelDownloadState.Downloaded(finalFile.absolutePath)
+                val result: ModelLoadResult = EngramNative.nativeLoadModel(finalFile.absolutePath, 4, 2048)
+                state.value = if (result.success) ModelDownloadState.Loaded(finalFile.absolutePath)
+                    else ModelDownloadState.Error(result.message)
             } else {
                 state.value = ModelDownloadState.Error("No se pudo finalizar el archivo")
             }
