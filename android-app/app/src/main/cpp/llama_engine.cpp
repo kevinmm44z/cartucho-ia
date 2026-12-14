@@ -61,7 +61,7 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
         fail("no se pudo inicializar el contexto: " + path);
         return false;
     }
-    llama_set_n_threads(context_, nThreads);
+    llama_set_n_threads(context_, nThreads, nThreads);
 
     info_.path = path;
     info_.n_embd = llama_model_n_embd(model_);
