@@ -148,7 +148,7 @@ bool EngramReader::lookup(const std::vector<int>& ids, const float* h_t,
     for (const std::string& prefix : {prefix4(ids), prefix3(ids)}) {
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(stmt, 1, prefix.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_blob(stmt, 1, prefix.data(), static_cast<int>(prefix.size()), SQLITE_TRANSIENT);
             if (sqlite3_step(stmt) == SQLITE_ROW) {
                 row = sqlite3_column_int64(stmt, 0);
                 sqlite3_finalize(stmt);
