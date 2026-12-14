@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import org.json.JSONObject
 
 private val Obsidian = Color(0xFF090B10)
@@ -152,7 +154,7 @@ fun CartuchoEngramApp() {
                                 0 -> ChatScreen(
                                     modelName = modelName,
                                     cartridgeName = cartridgeName,
-                                    cartridgeEnabled = cartridgeEnabled,
+                                    enabled = cartridgeEnabled,
                                     modelPath = modelPath,
                                     onEnabled = { enabled ->
                                         cartridgeEnabled = enabled
