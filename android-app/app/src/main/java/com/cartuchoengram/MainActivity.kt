@@ -266,7 +266,8 @@ fun FirstModelDownloadScreen(
                 }
             }
             is ModelDownloadState.Error -> {
-                Text(state.message, color = Error)
+                val errState = state
+                Text(errState.message, color = Error)
                 Button(onClick = onSkip, modifier = Modifier.fillMaxWidth()) {
                     Text("Omitir y entrar al chat (sin modelo)")
                 }
