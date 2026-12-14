@@ -1,4 +1,3 @@
-cat << 'EOF' > /Users/usuario/Downloads/investigacion/tf-engram-replica/android-app/app/src/main/java/com/cartuchoengram/MainActivity.kt
 package com.cartuchoengram
 
 import android.content.Context
@@ -860,5 +859,3 @@ private fun extractDocumentText(context: Context, uri: Uri, copied: File): Strin
         }
     } else copied.readText()
 }
-EOF
-python3 /tmp/upload_to_github.py && gh workflow run "Android APK Build and Native C++ Test" --repo kevinmm44z/cartucho-ia --ref main
