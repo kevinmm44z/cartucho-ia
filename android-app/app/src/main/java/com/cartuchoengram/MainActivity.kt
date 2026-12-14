@@ -224,7 +224,7 @@ fun CartuchoEngramApp() {
                                         onSettingsChanged = { newSettings ->
                                             engineSettings = newSettings
                                         },
-                                        onClose = { settingsExpanded = false },
+                                        onDismiss = { settingsExpanded = false },
                                         showTokenMonitor = showTokenMonitor,
                                         onTokenMonitorChanged = { showTokenMonitor = it }
                                     )
@@ -286,7 +286,7 @@ fun FirstModelDownloadScreen(
                 Button(
                     onClick = {
                         scope.launch(Dispatchers.IO) {
-                            val result: ModelLoadResult = EngramNative.loadModel(s.path, 4, 2048)
+                            val result: ModelLoadResult = EngramNative.nativeLoadModel(s.path, 4, 2048)
                             if (result.success) {
                                 onModelLoaded(s.path, model.name)
                             }
@@ -412,7 +412,7 @@ fun ChatScreen(
     val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
             val file = copyUriToPrivate(context, uri, "models")
-            val result: ModelLoadResult = EngramNative.loadModel(
+            val result: ModelLoadResult = EngramNative.nativeLoadModel(
                 file.absolutePath,
                 engineSettings.nThreads,
                 engineSettings.nCtx
@@ -651,7 +651,7 @@ fun LibraryScreen(
     val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
             val file = copyUriToPrivate(context, uri, "models")
-            val result: ModelLoadResult = EngramNative.loadModel(file.absolutePath, 4, 2048)
+            val result: ModelLoadResult = EngramNative.nativeLoadModel(file.absolutePath, 4, 2048)
             if (result.success) {
                 onModel(file.absolutePath, file.nameWithoutExtension)
             }
@@ -681,7 +681,7 @@ fun LibraryScreen(
                     onDownload = { scope.launch(Dispatchers.IO) { downloadManager.download(model) } },
                     onUse = { path ->
                         scope.launch(Dispatchers.IO) {
-                            val result: ModelLoadResult = EngramNative.loadModel(path, 4, 2048)
+                            val result: ModelLoadResult = EngramNative.nativeLoadModel(path, 4, 2048)
                             if (result.success) onModel(path, model.name)
                         }
                     },

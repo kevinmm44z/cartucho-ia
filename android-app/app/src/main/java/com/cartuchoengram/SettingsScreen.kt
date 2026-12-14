@@ -1,5 +1,6 @@
 package com.cartuchoengram
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
@@ -111,7 +112,7 @@ fun SettingsScreen(
             Switch(
                 checked = showTokenMonitor,
                 onCheckedChange = { onTokenMonitorChanged(it) },
-                colors = SwitchDefaults.colors(uncheckedColor = Border, checkedColor = Cyan)
+                colors = SwitchDefaults.colors(uncheckedThumbColor = Border, checkedThumbColor = Cyan)
             )
             Column {
                 Text(text = "Mostrar monitor de tokens", style = MaterialTheme.typography.bodyMedium, color = TextMain)
