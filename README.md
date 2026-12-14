@@ -8,6 +8,28 @@
 [![Paper](https://img.shields.io/badge/Paper-arXiv%3A2607.07388-00E5FF)](https://arxiv.org/abs/2607.07388)
 [![Formato](https://img.shields.io/badge/Formato-SQLite%20%2B%20float16-FFD740)](docs/TECHNICAL_REPORT.md)
 
+## 📲 Descarga directa (Android 10–16, `arm64-v8a`)
+
+[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v0.4.1-00E5FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.4.1/app-debug.apk)
+
+**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.4.1/app-debug.apk>
+
+- Release: [Cartucho IA v0.4.1 (Android APK)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v0.4.1)
+- Tamaño: ~45 MB (APK debug, incluye `llama.cpp` b4500 y el cartucho Kyberos precargado).
+- Requisitos: Android 10 o superior (API 29+) en un dispositivo `arm64-v8a`.
+- El APK está firmado con la clave de depuración, por eso Android pedirá permiso para instalar apps desconocidas.
+
+## 🧪 Cómo probar la app en 3 pasos
+
+1. **Descargar e instalar.** Abre el enlace anterior desde el teléfono, descarga `app-debug.apk` e instálalo. Si Android lo pide, acepta **"Instalar apps desconocidas"** para tu navegador o gestor de archivos.
+2. **Descargar un modelo.** Abre la pestaña **Biblioteca** y toca **Descargar** en **Qwen2.5-0.5B-Instruct (~400 MB)**. Al terminar la descarga se importa y se carga solo; el botón pasa a **Activo**. Conviene usar Wi-Fi.
+3. **Chatear con el cartucho.** Ve a **Chat**, donde ya está precargado el cartucho **Kyberos Manual** (*Núcleo Kyberos MK-IV*):
+   - Toca uno de los **chips rápidos** (por ejemplo, *¿Cuál es el consumo nominal del Núcleo Kyberos MK-IV?*) y envía el mensaje. Los chips aparecen cuando el campo de texto está vacío.
+   - Activa y desactiva el **switch del cartucho (ON / OFF)**, arriba a la derecha, y repite la misma pregunta para comparar las respuestas con y sin memoria.
+   - Toca la **barra superior del monitor** (`⚡ … tok/s · ctx · hits Flash · g_t`) para expandir el **Monitor de tokens**: velocidad (`tok/s`), contexto usado (`ctx`), aciertos de memoria (`hits Flash`) y apertura de la compuerta (`g_t`).
+
+> **Extra: pestaña Forja.** Desde **Forja** puedes compilar tus propios cartuchos `.engram` directamente en el teléfono a partir de archivos `.txt`, `.md` o `.pdf`.
+
 ## ¿Qué es CARTUCHO-ENGRAM?
 
 CARTUCHO-ENGRAM es una réplica abierta y verificable del sistema descrito en el paper **TF-Engram: A Train-Free Engram with SSD-Backed Memory for Large Language Models** ([arXiv:2607.07388](https://arxiv.org/abs/2607.07388)).
