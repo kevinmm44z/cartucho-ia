@@ -13,7 +13,10 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(llama_cpp)
 
 find_library(log-lib log)
-find_package(SQLite3 REQUIRED)
+find_library(sqlite-lib sqlite3)
+if(NOT sqlite-lib)
+  message(FATAL_ERROR "Android NDK SQLite3 system library not found")
+endif()
 
 add_library(cartucho_engram SHARED
   engram_reader.cpp
@@ -28,7 +31,7 @@ target_include_directories(cartucho_engram PRIVATE
 )
 
 target_link_libraries(cartucho_engram
-  PRIVATE llama SQLite::SQLite3 ${log-lib}
+  PRIVATE llama ${sqlite-lib} ${log-lib}
 )
 
 if(ANDROID)
