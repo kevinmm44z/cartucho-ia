@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.extended.ImageRounded
 import androidx.compose.material.icons.filled.Delete as DeleteIcon
 import androidx.compose.material.icons.filled.Settings as SettingsIcon
 import androidx.compose.material.icons.filled.Send as SendIcon
@@ -21,6 +20,8 @@ import androidx.compose.material.icons.filled.History as HistoryIcon
 import androidx.compose.material.icons.filled.DeleteForever as DeleteForeverIcon
 import androidx.compose.material.icons.filled.Add as AddIcon
 import androidx.compose.material.icons.filled.KeyboardArrowDown as ArrowDownIcon
+import androidx.compose.material.icons.filled.DeleteOutline as DeleteOutlineIcon
+import androidx.compose.material.icons.filled.Restore as RestoreIcon
 import androidx.compose.material.icons.outlined.MoreVert as MoreVertIcon
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,7 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.cartuchoengram.nativebridge.EngramNative
 import com.cartuchoengram.nativebridge.ModelLoadResult
-import com.cartuchoengram.nativebridge.NativeGenerationCallback
+import com.cartuchoengram.nativebridge.EngramNative.NativeGenerationCallback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -132,72 +133,80 @@ fun CartuchoEngramApp() {
                         screen = "chat"
                     }
                 } else {
-                    Scaffold(
-                        containerColor = Obsidian,
+                    ModalNavigationDrawer(
                         drawerContent = {
-                            HistoryDrawer(
-                                history = history,
-                                onChatSelected = { entry ->
-                                    modelPath = entry.modelPath
-                                    modelName = entry.title
-                                    tab = 0
-                                },
-                                onNewChat = {
-                                    tab = 0
-                                },
-                                onDismiss = { }
-                            )
-                        }
-                    ) { padding ->
-                        Box(Modifier.padding(padding).fillMaxSize().background(Obsidian)) {
-                            when (tab) {
-                                0 -> ChatScreen(
-                                    modelName = modelName,
-                                    cartridgeName = cartridgeName,
-                                    enabled = cartridgeEnabled,
-                                    modelPath = modelPath,
-                                    onEnabled = { enabled ->
-                                        cartridgeEnabled = enabled
-                                        EngramNative.nativeSetCartridgeEnabled(enabled)
+                            ModalDrawerSheet(
+                                containerColor = Surface,
+                                scrimColor = Color.Black.copy(alpha = 0.5f)
+                            ) {
+                                HistoryDrawer(
+                                    history = history,
+                                    onChatSelected = { entry ->
+                                        modelPath = entry.modelPath
+                                        modelName = entry.title
+                                        tab = 0
                                     },
-                                    onModelSelected = { path, name ->
-                                        modelPath = path
-                                        modelName = name
+                                    onNewChat = {
+                                        tab = 0
                                     },
-                                    onSettings = { settingsExpanded = true },
-                                    onTokenMonitorChanged = { showTokenMonitor = it },
-                                    showTokenMonitor = showTokenMonitor,
-                                    engineSettings = engineSettings,
-                                    onSettingsChanged = { newSettings ->
-                                        // EngineSettings is a data class, recreate
-                                    }
-                                )
-                                1 -> ForgeScreen(modelName, modelPath) { dir, name ->
-                                    cartridgePath = dir
-                                    cartridgeName = name
-                                }
-                                else -> LibraryScreen(
-                                    modelName = modelName,
-                                    modelPath = modelPath,
-                                    cartridgeName = cartridgeName,
-                                    cartridgePath = cartridgePath,
-                                    onModel = { path, name -> modelName = name; modelPath = path },
-                                    onCartridge = { dir, name -> cartridgePath = dir; cartridgeName = name },
-                                    onDismissKyberos = { installer.dismissKyberos() },
-                                    onRestoreKyberos = { installer.restoreKyberos() },
-                                    isKyberosDismissed = installer.isKyberosDismissed()
+                                    onDismiss = { }
                                 )
                             }
-                            if (settingsExpanded) {
-                                SettingsScreen(
-                                    engineSettings = engineSettings,
-                                    onSettingsChanged = { newSettings ->
-                                        // Settings applied via EngineSettings data class
-                                    },
-                                    onClose = { settingsExpanded = false },
-                                    showTokenMonitor = showTokenMonitor,
-                                    onTokenMonitorChanged = { showTokenMonitor = it }
-                                )
+                        }
+                    ) {
+                        Scaffold(
+                            containerColor = Obsidian
+                        ) { padding ->
+                            Box(Modifier.padding(padding).fillMaxSize().background(Obsidian)) {
+                                when (tab) {
+                                    0 -> ChatScreen(
+                                        modelName = modelName,
+                                        cartridgeName = cartridgeName,
+                                        enabled = cartridgeEnabled,
+                                        modelPath = modelPath,
+                                        onEnabled = { enabled ->
+                                            cartridgeEnabled = enabled
+                                            EngramNative.nativeSetCartridgeEnabled(enabled)
+                                        },
+                                        onModelSelected = { path, name ->
+                                            modelPath = path
+                                            modelName = name
+                                        },
+                                        onSettings = { settingsExpanded = true },
+                                        onTokenMonitorChanged = { showTokenMonitor = it },
+                                        showTokenMonitor = showTokenMonitor,
+                                        engineSettings = engineSettings,
+                                        onSettingsChanged = { newSettings ->
+                                            // EngineSettings is a data class, recreate
+                                        }
+                                    )
+                                    1 -> ForgeScreen(modelName, modelPath) { dir, name ->
+                                        cartridgePath = dir
+                                        cartridgeName = name
+                                    }
+                                    else -> LibraryScreen(
+                                        modelName = modelName,
+                                        modelPath = modelPath,
+                                        cartridgeName = cartridgeName,
+                                        cartridgePath = cartridgePath,
+                                        onModel = { path, name -> modelName = name; modelPath = path },
+                                        onCartridge = { dir, name -> cartridgePath = dir; cartridgeName = name },
+                                        onDismissKyberos = { installer.dismissKyberos() },
+                                        onRestoreKyberos = { installer.restoreKyberos() },
+                                        isKyberosDismissed = installer.isKyberosDismissed()
+                                    )
+                                }
+                                if (settingsExpanded) {
+                                    SettingsScreen(
+                                        engineSettings = engineSettings,
+                                        onSettingsChanged = { newSettings ->
+                                            // Settings applied via EngineSettings data class
+                                        },
+                                        onClose = { settingsExpanded = false },
+                                        showTokenMonitor = showTokenMonitor,
+                                        onTokenMonitorChanged = { showTokenMonitor = it }
+                                    )
+                                }
                             }
                         }
                     }
@@ -247,7 +256,7 @@ fun FirstModelDownloadScreen(
                 }
             }
             is ModelDownloadState.Downloading -> {
-                LinearProgressIndicator(progress = state.percent / 100f, modifier = Modifier.fillMaxWidth(), color = Cyan)
+                LinearProgressIndicator(progress = state.percent / 100f, modifier = Modifier.fillMaxWidth(), tint = Cyan)
                 Text("${state.percent}% descargado", color = TextMain)
             }
             is ModelDownloadState.Loaded, is ModelDownloadState.Downloaded -> {
@@ -307,8 +316,8 @@ fun HistoryDrawer(
                 colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ImageRounded(imageVector = Icons.Default.Add, color = Obsidian, modifier = Modifier.size(18.dp))
-                    Text("Nuevo chat", color = Obsidian)
+                    Icon(imageVector = Icons.Default.Add, contentDescription = "Nuevo chat", tint = Obsidian, modifier = Modifier.size(18.dp))
+                    Text("Nuevo chat", tint = Obsidian)
                 }
             }
         }
@@ -395,7 +404,7 @@ fun ChatScreen(
                     ggufPicker.launch(arrayOf("application/octet-stream", "*/*"))
                 }
             }
-            ImageRounded(
+            Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 color = Cyan,
                 modifier = Modifier.size(20.dp)
@@ -459,7 +468,7 @@ fun ChatScreen(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
             ) {
-                ImageRounded(imageVector = Icons.Default.Send, color = Obsidian, modifier = Modifier.size(18.dp))
+                Icon(imageVector = Icons.Default.Send, tint = Obsidian, modifier = Modifier.size(18.dp))
             }
         }
 
@@ -556,7 +565,7 @@ fun ForgeScreen(modelName: String, modelPath: String?, onCartuchoReady: (String,
 
 @Composable
 fun ForgeStep(number: String, title: String, detail: String) {
-    Surface(shape = RoundedCornerShape(14.dp), color = Surface,
+    Surface(shape = RoundedCornerShape(14.dp), tint = Surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(number, color = Cyan, fontWeight = FontWeight.Bold)
@@ -631,7 +640,7 @@ fun LibraryScreen(
                     onClick = onDismissKyberos,
                     colors = ButtonDefaults.buttonColors(containerColor = Error, contentColor = TextMain)
                 ) {
-                    ImageRounded(imageVector = Icons.Default.DeleteOutline, color = TextMain, modifier = Modifier.size(18.dp))
+                    Icon(imageVector = Icons.Default.DeleteOutline, tint = TextMain, modifier = Modifier.size(18.dp))
                     Text("Ocultar Kyberos", color = TextMain)
                 }
             } else {
@@ -639,7 +648,7 @@ fun LibraryScreen(
                     onClick = onRestoreKyberos,
                     colors = ButtonDefaults.buttonColors(containerColor = Border, contentColor = TextMain)
                 ) {
-                    ImageRounded(imageVector = Icons.Default.Restore, color = TextMain, modifier = Modifier.size(18.dp))
+                    Icon(imageVector = Icons.Default.Restore, tint = TextMain, modifier = Modifier.size(18.dp))
                     Text("Restaurar Kyberos", color = TextMain)
                 }
             }
@@ -659,11 +668,11 @@ fun LibraryScreen(
 
 @Composable
 fun LibraryCard(title: String, detail: String, compatible: Boolean) {
-    Surface(shape = RoundedCornerShape(14.dp), color = Surface,
+    Surface(shape = RoundedCornerShape(14.dp), tint = Surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column { Text(title, color = TextMain, fontWeight = FontWeight.Bold); Text(detail, color = TextMuted, fontSize = 13.sp) }
-            Text(if (compatible) "Cargado" else "Oculto", color = if (compatible) Cyan else Error, fontSize = 12.sp)
+            Text(if (compatible) "Cargado" else "Oculto", tint = if (compatible) Cyan else Error, fontSize = 12.sp)
         }
     }
 }
@@ -671,13 +680,13 @@ fun LibraryCard(title: String, detail: String, compatible: Boolean) {
 @Composable
 fun ModelCatalogCard(model: RecommendedModel, state: ModelDownloadState,
                      onDownload: () -> Unit, onUse: (String) -> Unit, onDelete: () -> Unit, onCancel: () -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = Surface,
+    Surface(shape = RoundedCornerShape(14.dp), tint = Surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
                     Text(model.name, color = TextMain, fontWeight = FontWeight.Bold)
-                    Text("~${model.sizeMb} MB · d=${model.hiddenSize}${if (model.recommended) " · recomendado" else ""}", color = TextMuted, fontSize = 12.sp)
+                    Text("~${model.sizeMb} MB · d=${model.hiddenSize}${if (model.recommended) " · recomendado" else ""}", tint = TextMuted, fontSize = 12.sp)
                 }
                 if (state is ModelDownloadState.Loaded || state is ModelDownloadState.Downloaded) {
                     TextButton(onClick = onDelete) { Text("Eliminar", color = Error) }
@@ -688,7 +697,7 @@ fun ModelCatalogCard(model: RecommendedModel, state: ModelDownloadState,
                 is ModelDownloadState.NotDownloaded -> Button(onClick = onDownload, colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)) { Text("Descargar") }
                 is ModelDownloadState.Downloading -> {
                     val mb = state.downloadedBytes / (1024 * 1024)
-                    LinearProgressIndicator(progress = state.percent / 100f, modifier = Modifier.fillMaxWidth(), color = Cyan)
+                    LinearProgressIndicator(progress = state.percent / 100f, modifier = Modifier.fillMaxWidth(), tint = Cyan)
                     Text("${state.percent}% · ${mb} MB descargados", color = TextMuted, fontSize = 12.sp)
                     TextButton(onClick = onCancel) { Text("Cancelar", color = Error) }
                 }
@@ -702,7 +711,7 @@ fun ModelCatalogCard(model: RecommendedModel, state: ModelDownloadState,
 
 @Composable
 fun Pill(text: String) {
-    Surface(shape = RoundedCornerShape(50), color = Surface,
+    Surface(shape = RoundedCornerShape(50), tint = Surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
         Text(text, color = TextMain, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
     }

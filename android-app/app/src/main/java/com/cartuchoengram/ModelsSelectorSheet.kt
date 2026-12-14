@@ -2,7 +2,6 @@ package com.cartuchoengram
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.extended.ImageRounded
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
@@ -64,11 +63,16 @@ fun ModelsSelectorSheet(
                                     ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ImageRounded(
-                                    imageVector = if (isCurrent) Icons.Default.CheckCircle else null,
-                                    color = if (isCurrent) Cyan else null,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "Seleccionado",
+                                        tint = Cyan,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.size(20.dp))
+                                }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(

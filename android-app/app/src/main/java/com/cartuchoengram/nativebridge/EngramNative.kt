@@ -9,6 +9,9 @@ object EngramNative {
         }
     }
 
+    // Supported context sizes for llama.cpp models
+    val SUPPORTED_CTX = listOf(1024, 2048, 4096)
+
     external fun nativeLoadModel(path: String, threads: Int, ctx: Int): ModelLoadResult
     external fun nativeUnloadModel()
     external fun nativeLoadCartridge(directory: String): Boolean

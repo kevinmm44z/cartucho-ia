@@ -27,8 +27,9 @@ class ChatHistoryManager(private val context: Context) {
         if (!file.exists()) return null
         return try {
             val json = JSONObject(file.readText())
-            val messages = json.getJSONArray("messages").map { obj ->
-                val o = obj as JSONObject
+            val jsonArray = json.getJSONArray("messages")
+            val messages = (0 until jsonArray.length()).map { i ->
+                val o = jsonArray.getJSONObject(i)
                 ChatMessage(o.getString("role"), o.getString("text"), o.getLong("ts"))
             }
             ChatEntry(
