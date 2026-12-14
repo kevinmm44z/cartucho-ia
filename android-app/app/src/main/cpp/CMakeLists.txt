@@ -5,6 +5,16 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
+
+FetchContent_Declare(
+  sqlite_amalgamation
+  URL https://www.sqlite.org/2025/sqlite-amalgamation-3490100.zip
+)
+FetchContent_MakeAvailable(sqlite_amalgamation)
+
+add_library(sqlite3 STATIC ${sqlite_amalgamation_SOURCE_DIR}/sqlite3.c)
+target_include_directories(sqlite3 PUBLIC ${sqlite_amalgamation_SOURCE_DIR})
+
 FetchContent_Declare(
   llama_cpp
   GIT_REPOSITORY https://github.com/ggerganov/llama.cpp.git
