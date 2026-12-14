@@ -224,7 +224,7 @@ fun CartuchoEngramApp() {
                                         onSettingsChanged = { newSettings ->
                                             engineSettings = newSettings
                                         },
-                                        onDismiss = { settingsExpanded = false },
+                                        { settingsExpanded = false },
                                         showTokenMonitor = showTokenMonitor,
                                         onTokenMonitorChanged = { showTokenMonitor = it }
                                     )

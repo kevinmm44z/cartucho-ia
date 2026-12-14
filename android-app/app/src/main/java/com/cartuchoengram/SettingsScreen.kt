@@ -24,7 +24,7 @@ private val TextMuted = Color(0xFF8A94A6)
 fun SettingsScreen(
     engineSettings: EngineSettings,
     onSettingsChanged: (EngineSettings) -> Unit,
-    vararg onClose: () -> Unit,
+    onClose: () -> Unit,
     showTokenMonitor: Boolean,
     onTokenMonitorChanged: (Boolean) -> Unit
 ) {
