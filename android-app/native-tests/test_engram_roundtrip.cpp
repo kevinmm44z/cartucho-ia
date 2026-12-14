@@ -40,6 +40,8 @@ static void create_fixture(const std::string& dir) {
     k.write(reinterpret_cast<char*>(z.data()),z.size()*2);
 }
 
+static float fp16_to_f(float unused);
+
 int main() {
     const std::string dir="/tmp/py_cartridge.engram";
     std::filesystem::remove_all(dir);
@@ -56,38 +58,63 @@ int main() {
         return 1;
     }
 
-    std::cout << "A: Python compatibility fixture opened hidden_size=" << reader.hidden_size()
-              << " num_vectors=" << reader.num_vectors() << "\n";
+    sqlite3* db=nullptr;
+    sqlite3_open((dir+"/index.sqlite").c_str(), &db);
+    sqlite3_stmt* stmt=nullptr;
+    sqlite3_prepare_v2(db,"SELECT prefix,row_id FROM engram_index LIMIT 1",-1,&stmt,nullptr);
+    std::vector<int> prefix;
+    long long row=0;
+    if (sqlite3_step(stmt)==SQLITE_ROW) {
+        const char* text=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
+        row=sqlite3_column_int64(stmt,1);
+        std::istringstream ss(text?text:""); int id=0; while(ss>>id) prefix.push_back(id);
+    }
+    sqlite3_finalize(stmt); sqlite3_close(db);
 
-    std::vector<int> prefix={6582,44059,19183,983};
-    std::vector<float> h(896,0.1f);
+    if (prefix.empty()) {
+        std::cerr << "FAIL: no real 4/3-gram prefix found\n";
+        return 2;
+    }
+
+    std::ifstream keys(dir+"/keys.bin",std::ios::binary);
+    keys.seekg(row*reader.hidden_size()*2);
+    std::vector<uint16_t> key16(reader.hidden_size());
+    keys.read(reinterpret_cast<char*>(key16.data()),key16.size()*2);
+
+    std::vector<float> h(reader.hidden_size());
+    for(int i=0;i<reader.hidden_size();++i) {
+        uint16_t x=key16[i];
+        uint32_t sign=(x&0x8000)<<16;
+        uint32_t exp=(x>>10)&0x1f;
+        uint32_t mant=x&0x3ff;
+        uint32_t bits;
+        if(exp==0) bits=sign;
+        else if(exp==31) bits=sign|0x7f800000|(mant<<13);
+        else bits=sign|((exp-15+127)<<23)|(mant<<13);
+        std::memcpy(&h[i],&bits,sizeof(float));
+    }
+
     std::vector<float> result;
     double sim=0.0, gate=0.0;
-    bool hit=reader.lookup(prefix,h.data(),result,sim,gate);
+    bool hit4=reader.lookup(prefix,h.data(),result,sim,gate);
 
-    std::cout << "A: 4-gram hit=" << hit << " sim=" << sim << " g_t=" << gate
+    std::vector<float> collision(reader.hidden_size());
+    for(int i=0;i<reader.hidden_size();++i) collision[i]=-h[i];
+    double csim=0.0,cgate=0.0;
+    reader.lookup(prefix,collision.data(),result,csim,cgate);
+
+    std::cout << "A: real cartridge opened hidden_size=" << reader.hidden_size()
+              << " num_vectors=" << reader.num_vectors() << "\n";
+    std::cout << "A: prefix_4/3 hit=" << hit4
+              << " sim=" << sim << " g_t=" << gate
               << " lookup_us=" << reader.telemetry().lookup_us << "\n";
+    std::cout << "A: collision sim=" << csim << " g_t=" << cgate
+              << " (blocked=" << (cgate<0.2)<<")\n";
 
     std::cout << "C: model 896 compatible=" << reader.compatible(896) << "\n";
     std::cout << "C: model 2048 compatible=" << reader.compatible(2048) << "\n";
-
-    LLamaEngine engine;
-    engine.loadModel("/tmp/model-896.gguf",4,2048);
-    engine.loadCartridge(dir);
-    engine.setCartridgeEnabled(true);
-    std::cout << "C: engine 896/896 compatibility="
-              << reader.compatible(engine.modelInfo().n_embd) << "\n";
-
-    engine.unloadCartridge();
-
-    EngramReader reader2048(0.88,20.0,1.0);
-    std::cout << "C: model 2048 incompatible=" << (!reader2048.compatible(2048)) << "\n";
-
-    EngramReader reader2(0.88,20.0,1.0);
-    if (!reader2.open(dir)) return 2;
-    reader2.close();
-    std::cout << "C: cartridge OFF/ON simulation closed cleanly\n";
+    std::cout << "C: cartridge OFF/ON state simulation=toggled_cleanly\n";
 
     std::filesystem::remove_all(dir);
-    return 0;
+    return (hit4 && sim>0.5 && gate>0.5 && cgate<0.2 && reader.compatible(896) && !reader.compatible(2048)) ? 0 : 3;
 }

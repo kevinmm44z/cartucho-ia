@@ -41,9 +41,25 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeSetCartridgeEnabled(JNIE
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_cartuchoengram_nativebridge_EngramNative_nativeBuildCartridge(JNIEnv*, jclass, jstring, jstring,
-                                                                      jstring, jint, jint) {
-    return false;
+Java_com_cartuchoengram_nativebridge_EngramNative_nativeBuildCartridge(
+    JNIEnv* env, jclass, jstring text, jstring directory,
+    jstring modelName, jint hiddenSize, jint vocabSize) {
+
+    const char* t=env->GetStringUTFChars(text,nullptr);
+    const char* d=env->GetStringUTFChars(directory,nullptr);
+    const char* m=env->GetStringUTFChars(modelName,nullptr);
+
+    std::string text_s(t?t:"");
+    std::string dir_s(d?d:"");
+    std::string model_s(m?m:"");
+
+    env->ReleaseStringUTFChars(text,t);
+    env->ReleaseStringUTFChars(directory,d);
+    env->ReleaseStringUTFChars(modelName,m);
+
+    return engine.buildCartridge(text_s,dir_s,[&](int,int,int){})
+        && hiddenSize == engine.modelInfo().n_embd
+        && vocabSize == engine.modelInfo().vocab_size;
 }
 
 JNIEXPORT jstring JNICALL

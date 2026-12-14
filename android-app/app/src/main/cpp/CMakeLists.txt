@@ -15,8 +15,20 @@ FetchContent_MakeAvailable(sqlite_amalgamation)
 add_library(sqlite3 STATIC ${sqlite_amalgamation_SOURCE_DIR}/sqlite3.c)
 target_include_directories(sqlite3 PUBLIC ${sqlite_amalgamation_SOURCE_DIR})
 
-# llama.cpp GGUF runtime binding is intentionally excluded from the first APK build.
-# It is an integration step separate from the portable Engram reader and Kotlin UI.
+set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_CUDA OFF CACHE BOOL "" FORCE)
+set(GGML_METAL OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+  llama_cpp
+  GIT_REPOSITORY https://github.com/ggerganov/llama.cpp.git
+  GIT_TAG b4500
+)
+FetchContent_MakeAvailable(llama_cpp)
 
 find_library(log-lib log)
 # Android exposes sqlite3 as a platform system library. Do not use find_package,
@@ -31,10 +43,20 @@ add_library(cartucho_engram SHARED
 
 target_include_directories(cartucho_engram PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
+  ${llama_cpp_SOURCE_DIR}/include
+  ${llama_cpp_SOURCE_DIR}/ggml/include
 )
 
+if(TARGET ggml)
+  set(ggml_target ggml)
+elseif(TARGET ggml-base)
+  set(ggml_target ggml-base)
+else()
+  set(ggml_target)
+endif()
+
 target_link_libraries(cartucho_engram
-  PRIVATE sqlite3 ${log-lib}
+  PRIVATE llama sqlite3 ${ggml_target} ${log-lib}
 )
 
 if(ANDROID)

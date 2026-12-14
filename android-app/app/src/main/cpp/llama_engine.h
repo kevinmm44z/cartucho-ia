@@ -6,6 +6,11 @@
 #include <vector>
 
 #include "engram_reader.h"
+#include "engram_builder.h"
+
+#include <llama.h>
+
+struct ggml_tensor;
 
 struct LlamaModelInfo {
     std::string path;
@@ -15,6 +20,7 @@ struct LlamaModelInfo {
 
 class LLamaEngine {
 public:
+    ~LLamaEngine();
     using StreamCallback = std::function<void(const std::string&)>;
     using EventCallback = std::function<void(const std::string&)>;
 
@@ -31,8 +37,19 @@ public:
     const EngramTelemetry telemetry() const;
     const LlamaModelInfo& modelInfo() const;
 
+    bool buildCartridge(const std::string& text, const std::string& output_dir,
+                        const EngramBuilder::ProgressCallback& progress);
+
+    bool isCartridgeEnabled() const;
+    void applyResidualToTensor(ggml_tensor* tensor);
+
 private:
+    llama_model* model_ = nullptr;
+    llama_context* context_ = nullptr;
+    llama_sampler* sampler_ = nullptr;
+
     LlamaModelInfo info_;
     EngramReader reader_;
     bool cartridge_enabled_ = false;
+    std::vector<int> current_ids_;
 };
