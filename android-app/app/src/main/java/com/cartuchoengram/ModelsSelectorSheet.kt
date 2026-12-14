@@ -1,11 +1,19 @@
 package com.cartuchoengram
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,6 +29,7 @@ private val Cyan = Color(0xFF00E5FF)
 private val TextMain = Color(0xFFF1F5F9)
 private val TextMuted = Color(0xFF8A94A6)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelsSelectorSheet(
     models: List<String>,
@@ -28,7 +37,7 @@ fun ModelsSelectorSheet(
     onModelSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var expanded by remember { true }
+    var expanded by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
