@@ -1,10 +1,54 @@
-# TF-Engram Replica
+# CARTUCHO-ENGRAM (TF-Engram)
 
-A clean, open-source, train-free experimental replica of **TF-Engram: A Train-Free Engram with SSD-Backed Memory for Large Language Models** ([arXiv:2607.07388](https://arxiv.org/abs/2607.07388)).
+![Cartucho-Engram Banner](assets/hero_banner.png)
 
-This repository demonstrates phrase-memory construction and hidden-state residual injection using PyTorch, LMDB, and `numpy.memmap`, with Apple Silicon MPS support.
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![License](https://img.shields.io/badge/License-MIT-00E676)](LICENSE)
+[![Paper](https://img.shields.io/badge/Paper-arXiv%3A2607.07388-00E5FF)](https://arxiv.org/abs/2607.07388)
+[![Format](https://img.shields.io/badge/Format-SQLite%20%2B%20float16-FFD740)](docs/TECHNICAL_REPORT.md)
+
+## Por qué importa
+
+Hoy existen dos formas habituales de enseñar conocimiento nuevo a una IA pequeña:
+
+1. **Fine-tuning:** paga GPUs y electricidad, actualiza pesos y puede degradar conocimiento previamente aprendido.
+2. **RAG:** inserta documentos en el prompt, consume cientos o miles de tokens extra y aumenta la latencia de atención.
+
+**Cartucho-Engram** convierte documentos reales en memoria estática portable. Lee el conocimiento desde SSD o flash, selecciona el recuerdo relevante y modifica la última representación residual con una compuerta inteligente:
+
+$$
+h'_t=h_t+g_t\cdot m_t
+$$
+
+Sin entrenar pesos. Sin copiar texto al prompt. Sin consumir tokens adicionales.
+
+## El problema que resuelve
+
+Cualquier PDF, Markdown o texto puede convertirse en un cartucho `.engram`. Este formato se diseñó desde el inicio para ejecutar modelos pequeños de 0.5B–3B con conocimiento especializado en **PCs modestas y teléfonos Android**, manteniendo gigabytes de memoria fuera de la RAM cuando sea necesario.
+
+## The Mobile Edge Vision
+
+The portable design combines `SQLite` for prefix lookup and raw `float16` arrays for direct memory mapping. It is compatible with desktop Python and is intended for future Kotlin/Swift/C++ runtimes without Python pickle files or model-weight retraining.
 
 > This is a research replica. It is not a claim that every numerical detail or internal table format in the paper is reproduced exactly.
+
+## Comparación rápida
+
+| Método | Costo de Entrenamiento | Tokens Extra en Prompt | RAM / VRAM | Actualización de Datos | Android / iOS |
+|---|---:|---:|---:|---|---|
+| Fine-tuning | Alto; modifica pesos | 0 | Alta durante entrenamiento y serving | Reentrenar o adaptar | Complejo |
+| RAG tradicional | Bajo; no modifica pesos | Alto; agrega documentos o chunks | Depende del contexto y modelo | Actualizar índice | Posible |
+| **Cartucho-Engram** | **Cero fine-tuning** | **0 tokens extra** | **Vectores fuera de la RAM; caché pequeña** | Compilar nuevo `.engram` | **Diseñado para SQLite + mmap** |
+
+## Arquitectura del sistema
+
+![Arquitectura Cartucho-Engram](assets/architecture_flow.png)
+
+1. El CLI ingiere `.pdf`, `.md` y `.txt` y realiza una doble pasada que separa la representación base de la representación self-context.
+2. Se filtran posiciones con baja sorpresa y se construyen prefijos 4-gram/3-gram deduplicados.
+3. El cartucho portable almacena vectores residuales y anclas en SQLite + `float16` raw memmap.
+4. Durante inferencia, el embed pre-hook rastrea IDs, el early-exit preconsulta memoria y la última capa aplica la compuerta residual.
 
 ## Quickstart
 
@@ -64,6 +108,26 @@ Three storage tiers are available:
 GPU / MPS cache  ->  Host RAM LRU  ->  LMDB + numpy.memmap on SSD
 ```
 
+## Resultados reales y benchmarks verificados
+
+### Curva de Perplejidad
+
+![Curva de Perplejidad](assets/benchmark_ppl.png)
+
+En el fragmento técnico no visto, PPL bajó de **97.686** a **34.808** con `alpha=1.0`: una mejora relativa de **-64.4%**, sin añadir tokens al prompt.
+
+### Seguridad de compuerta y desacoplamiento de memoria
+
+![Validación de Compuerta y Memoria](assets/benchmark_gating_and_ram.png)
+
+- Exp. 2: 10/10 hechos inventados con inyección síncrona.
+- Exp. 3: 9/10 hechos con compuerta, 0% degradación en preguntas normales y colisión bloqueada con `g_t=0.0384`.
+- Exp. 4: cartucho de 104.41 MiB en disco; 77.91 MiB RSS en Early-Exit, frente a 211.61 MiB base, con 51.67% cache hit rate.
+
+> Honestidad científica: en cartuchos de ~100 MiB, la proyección `lm_head` del Early-Exit puede dominar la latencia frente al beneficio real de solapar SSD. La ganancia debe medirse en tablas mucho mayores, donde el cruce de caché del sistema operativo y el movimiento de memoria pueden ser dominantes.
+
+📄 [Leer el Informe Científico y Técnico Completo](docs/TECHNICAL_REPORT.md)
+
 ## Real Apple M1 / MPS Benchmarks
 
 Measured locally with `Qwen2.5-0.5B`, Apple M1, macOS, PyTorch MPS:
@@ -80,7 +144,7 @@ Measured locally with `Qwen2.5-0.5B`, Apple M1, macOS, PyTorch MPS:
 
 ### Early-Exit and tiered cache
 
-| Configuration | Acuracy | Latency | Process RSS |
+| Configuration | Accuracy | Latency | Process RSS |
 |---|---:|---:|---:|
 | Base model | — | 25.803 ms/token | 211.61 MiB |
 | Synchronous SSD | 10/10 | 36.197 ms/token | 164.83 MiB |
@@ -157,7 +221,7 @@ Confirmed from the paper:
 
 The exact gate projection, alpha normalization, mining thresholds, and universal Top-K/r values are not fully specified in the public paper. Those choices are clearly marked as engineering assumptions in the specification.
 
-## Portable `.engram` Format
+## Anatomy of the Portable `.engram` Format
 
 Each cartridge is a plain folder:
 
@@ -173,12 +237,13 @@ Each cartridge is a plain folder:
 - `index.sqlite` uses a simple `engram_index(prefix BLOB PRIMARY KEY, row_id INTEGER)` table and is readable with SQLite on Android/iOS.
 - `vectors.bin` and `keys.bin` are raw contiguous `float16` arrays consumable through `mmap` or platform-native file APIs.
 - No Python pickle format or proprietary serialization is used.
+- Native Android/iOS/C++ applications can open SQLite directly and use `mmap` for zero-conversion reads of raw `float16` arrays.
 
 ## Roadmap
 
-- **v0.2**: real document ingestion, portable `.engram` format, CLI build/inspect/chat.
-- **v0.3**: OpenAI-compatible local API and runtime cartridge hot-swap.
-- **v0.4**: Android/iOS runtime integration using SQLite and `mmap`, including future `llama.cpp` bindings.
+- **v0.2.0** — Current: CLI compiler, double-pass real-document ingestion, portable `.engram` cartridge.
+- **v0.3.0** — OpenAI-compatible local API and runtime cartridge hot-swap.
+- **v0.4.0** — Native Android app with C++/JNI and `llama.cpp`, reading `.engram` with SQLite and `mmap`.
 
 ## Project Structure
 

@@ -6,3 +6,4 @@ lmdb
 psutil
 pytest
 pypdf
+matplotlib
