@@ -93,13 +93,26 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* e
 }
 
 JNIEXPORT jstring JNICALL
+Java_com_cartuchoengram_nativebridge_EngramNative_nativeGetModelInfo(JNIEnv* env, jclass) {
+    const LlamaModelInfo& info=engine.modelInfo();
+    char buffer[512];
+    snprintf(buffer,sizeof(buffer),
+             "{\"loaded\":%s,\"n_embd\":%d,\"vocab_size\":%d,\"ctx_size\":%d}",
+             info.n_embd>0?"true":"false",info.n_embd,info.vocab_size,
+             info.n_embd>0?2048:0);
+    return env->NewStringUTF(buffer);
+}
+
+JNIEXPORT jstring JNICALL
 Java_com_cartuchoengram_nativebridge_EngramNative_nativeGetTelemetry(JNIEnv* env, jclass) {
     EngramTelemetry t = engine.telemetry();
     char buffer[512];
     snprintf(buffer,sizeof(buffer),
-             "{\"hits\":%llu,\"misses\":%llu,\"last_sim\":%.6f,\"last_gate\":%.6f,\"mapped_bytes\":%llu,\"lookup_us\":%.3f}",
+             "{\"hits\":%llu,\"misses\":%llu,\"last_sim\":%.6f,\"last_gate\":%.6f,\"mapped_bytes\":%llu,\"lookup_us\":%.3f,\"tokens_per_sec\":%.3f,\"prompt_tokens\":%llu,\"generated_tokens\":%llu,\"ctx_used\":%llu,\"ctx_max\":%llu}",
              (unsigned long long)t.hits,(unsigned long long)t.misses,t.last_sim,t.last_gate,
-             (unsigned long long)t.mapped_bytes,t.lookup_us);
+             (unsigned long long)t.mapped_bytes,t.lookup_us,t.tokens_per_sec,
+             (unsigned long long)t.prompt_tokens,(unsigned long long)t.generated_tokens,
+             (unsigned long long)t.ctx_used,(unsigned long long)t.ctx_max);
     return env->NewStringUTF(buffer);
 }
 

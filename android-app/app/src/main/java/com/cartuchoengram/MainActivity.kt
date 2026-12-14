@@ -42,6 +42,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PDFBoxResourceLoader.init(applicationContext)
+        Thread {
+            val installed = AssetCartridgeInstaller(applicationContext).installIfNeeded()
+            val default = installed.firstOrNull()
+            if (default != null) EngramNative.nativeLoadCartridge(default.absolutePath)
+        }.start()
         setContent { CartuchoEngramApp() }
     }
 }
@@ -52,7 +57,7 @@ fun CartuchoEngramApp() {
     var cartridgeEnabled by remember { mutableStateOf(true) }
     var modelName by remember { mutableStateOf("Sin modelo cargado") }
     var modelPath by remember { mutableStateOf<String?>(null) }
-    var cartridgeName by remember { mutableStateOf("Sin cartucho") }
+    var cartridgeName by remember { mutableStateOf("Kyberos Manual") }
     var cartridgePath by remember { mutableStateOf<String?>(null) }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -100,9 +105,18 @@ fun ChatScreen(modelName: String, cartridgeName: String, enabled: Boolean, onEna
     var message by remember { mutableStateOf("") }
     val messages = remember { mutableStateListOf("Estado: no se ha enviado ninguna generación.") }
     var telemetry by remember { mutableStateOf("Cartucho OFF") }
+    var telemetryExpanded by remember { mutableStateOf(false) }
+    var telemetryJSON by remember { mutableStateOf("") }
 
     LaunchedEffect(enabled) {
         EngramNative.nativeSetCartridgeEnabled(enabled)
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            telemetryJSON = EngramNative.nativeGetTelemetry()
+            kotlinx.coroutines.delay(500)
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -110,13 +124,62 @@ fun ChatScreen(modelName: String, cartridgeName: String, enabled: Boolean, onEna
             Pill("Modelo: $modelName")
             Pill("Cartucho: $cartridgeName")
             Spacer(Modifier.weight(1f))
+            TextButton(onClick = { messages.clear(); messages += "Contexto reiniciado" }) { Text("Limpiar", color = TextMuted) }
             Switch(checked = enabled, onCheckedChange = onEnabled)
         }
-        Text(telemetry, color = if (enabled) Cyan else TextMuted, fontSize = 12.sp,
-            modifier = Modifier.padding(vertical = 8.dp))
+        Surface(onClick = { telemetryExpanded = !telemetryExpanded }, color = Surface,
+            shape = RoundedCornerShape(12.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                val compact = try {
+                    val t = JSONObject(telemetryJSON)
+                    val tps = t.optDouble("tokens_per_sec", 0.0)
+                    val used = t.optInt("ctx_used", 0)
+                    val max = t.optInt("ctx_max", 2048)
+                    val hits = t.optInt("hits", 0)
+                    val gate = t.optDouble("last_gate", 0.0)
+                    "⚡ ${String.format("%.1f", tps)} tok/s · $used/$max ctx · $hits hits Flash · g_t ${String.format("%.2f", gate)}"
+                } catch (_: Exception) { telemetry }
+                Text(compact, color = if (enabled) Cyan else TextMuted, fontSize = 12.sp)
+                if (telemetryExpanded) {
+                    val t = try { JSONObject(telemetryJSON) } catch (_: Exception) { JSONObject() }
+                    val ctxUsed = t.optInt("ctx_used", 0)
+                    val ctxMax = t.optInt("ctx_max", 2048)
+                    val promptTokens = t.optInt("prompt_tokens", 0)
+                    val generatedTokens = t.optInt("generated_tokens", 0)
+                    val tps = t.optDouble("tokens_per_sec", 0.0)
+                    val lookupUs = t.optDouble("lookup_us", 0.0)
+                    val mappedMiB = t.optLong("mapped_bytes", 0) / (1024f*1024f)
+                    val sim = t.optDouble("last_sim", 0.0)
+                    val gate = t.optDouble("last_gate", 0.0)
+
+                    Spacer(Modifier.height(6.dp))
+                    Text("Contexto: $ctxUsed/$ctxMax", color = TextMuted, fontSize = 11.sp)
+                    LinearProgressIndicator(progress = (ctxUsed.toFloat()/ctxMax.coerceAtLeast(1).toFloat()).coerceIn(0f,1f), modifier = Modifier.fillMaxWidth(), color = Cyan)
+                    Text("Prompt: $promptTokens · Generados: $generatedTokens", color = TextMuted, fontSize = 11.sp)
+                    Text("Velocidad: ${String.format("%.1f", tps)} tok/s · Flash: ${String.format("%.1f", lookupUs)} µs", color = TextMuted, fontSize = 11.sp)
+                    Text("mmap: ${String.format("%.2f", mappedMiB)} MiB · sim: ${String.format("%.4f", sim)} · g_t: ${String.format("%.4f", gate)}", color = TextMuted, fontSize = 11.sp)
+                }
+            }
+        }
 
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(messages) { text -> MessageBubble(text, enabled) }
+        }
+
+        if (message.isEmpty() && cartridgeName.contains("Kyberos", ignoreCase = true)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                listOf(
+                    "¿Cuál es el consumo nominal del Núcleo Kyberos MK-IV?",
+                    "¿Cuál es la frecuencia principal del Núcleo Kyberos?",
+                    "Explica brevemente qué es la fotosíntesis"
+                ).forEach { chip ->
+                    OutlinedButton(onClick = { message = chip }, modifier = Modifier.fillMaxWidth()) {
+                        Text(chip, color = TextMain, fontSize = 12.sp)
+                    }
+                }
+            }
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,6 +242,19 @@ fun ForgeScreen(modelName: String, modelPath: String?, onCartuchoReady: (String,
     var documentName by remember { mutableStateOf("Ningún documento seleccionado") }
     var cartuchoName by remember { mutableStateOf("manual") }
     var status by remember { mutableStateOf("Selecciona documento y modelo") }
+    var hiddenSize by remember { mutableStateOf(0) }
+    var vocabSize by remember { mutableStateOf(0) }
+
+    LaunchedEffect(modelName) {
+        try {
+            val info = JSONObject(EngramNative.nativeGetModelInfo())
+            hiddenSize = info.optInt("n_embd", 0)
+            vocabSize = info.optInt("vocab_size", 0)
+        } catch (_: Exception) {
+            hiddenSize = 0
+            vocabSize = 0
+        }
+    }
 
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -197,7 +273,7 @@ fun ForgeScreen(modelName: String, modelPath: String?, onCartuchoReady: (String,
         ForgeStep("1", "Seleccionar documento", documentName)
         Button(onClick = { documentPicker.launch(arrayOf("text/plain", "text/markdown", "application/pdf")) },
             modifier = Modifier.fillMaxWidth()) { Text("Seleccionar .txt .md o .pdf") }
-        ForgeStep("2", "Modelo objetivo", modelName)
+        ForgeStep("2", "Modelo objetivo", if (hiddenSize > 0) "$modelName · d=$hiddenSize · vocab=$vocabSize" else modelName)
         OutlinedTextField(value = cartuchoName, onValueChange = { cartuchoName = it },
             label = { Text("Nombre del cartucho") }, modifier = Modifier.fillMaxWidth())
         Text(status, color = TextMuted, fontSize = 13.sp)
@@ -209,7 +285,7 @@ fun ForgeScreen(modelName: String, modelPath: String?, onCartuchoReady: (String,
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     val dir = File(context.filesDir, "engram/$cartuchoName.engram").absolutePath
-                    EngramNative.nativeBuildCartridge(documentText, dir, modelName, 896, 151936)
+                    EngramNative.nativeBuildCartridge(documentText, dir, modelName, hiddenSize, vocabSize)
                     dir
                 }
                 onCartuchoReady(result, cartuchoName)
@@ -255,15 +331,33 @@ fun LibraryScreen(modelName: String, modelPath: String?, cartridgeName: String, 
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Biblioteca", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextMain)
-        Text("Modelos .gguf", color = TextMain, fontWeight = FontWeight.Bold)
-        Button(onClick = { ggufPicker.launch(arrayOf("application/octet-stream", "*/*")) }) { Text("+ Importar .gguf") }
-        LibraryCard(modelName, modelPath ?: "No cargado", modelPath != null)
+    val downloadManager = remember { ModelDownloadManager(context) }
 
-        Text("Cartuchos .engram", color = TextMain, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Biblioteca", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextMain)
+
+        Text("Catálogo recomendado", color = TextMain, fontWeight = FontWeight.Bold)
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(downloadManager.catalog) { model ->
+                val state by downloadManager.state(model).collectAsState()
+                ModelCatalogCard(model, state,
+                    onDownload = { scope.launch(Dispatchers.IO) { downloadManager.download(model) } },
+                    onUse = { path ->
+                        val loaded = EngramNative.nativeLoadModel(path, 4, 2048)
+                        if (loaded) onModel(path, model.name)
+                    },
+                    onDelete = { downloadManager.delete(model) },
+                    onCancel = { downloadManager.cancel(model) })
+            }
+        }
+
+        Button(onClick = { ggufPicker.launch(arrayOf("application/octet-stream", "*/*")) }) {
+            Text("+ Importar .gguf local")
+        }
+
+        Text("Cartuchos", color = TextMain, fontWeight = FontWeight.Bold)
+        LibraryCard("Kyberos Manual", "Predeterminado · 663 vectores", true)
         Button(onClick = { engramPicker.launch(null) }) { Text("+ Importar .engram") }
-        LibraryCard(cartridgeName, cartridgePath ?: "No cargado", cartridgePath != null)
     }
 }
 
@@ -274,6 +368,38 @@ fun LibraryCard(title: String, detail: String, compatible: Boolean) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column { Text(title, color = TextMain, fontWeight = FontWeight.Bold); Text(detail, color = TextMuted, fontSize = 13.sp) }
             Text(if (compatible) "Compatible" else "Sin cargar", color = if (compatible) Cyan else Error, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+fun ModelCatalogCard(model: RecommendedModel, state: ModelDownloadState,
+                     onDownload: () -> Unit, onUse: (String) -> Unit, onDelete: () -> Unit, onCancel: () -> Unit) {
+    Surface(shape = RoundedCornerShape(14.dp), color = Surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text(model.name, color = TextMain, fontWeight = FontWeight.Bold)
+                    Text("~${model.sizeMb} MB · d=${model.hiddenSize}${if (model.recommended) " · recomendado" else ""}", color = TextMuted, fontSize = 12.sp)
+                }
+                if (state is ModelDownloadState.Loaded || state is ModelDownloadState.Downloaded) {
+                    TextButton(onClick = onDelete) { Text("Eliminar", color = Error) }
+                }
+            }
+
+            when (state) {
+                is ModelDownloadState.NotDownloaded -> Button(onClick = onDownload, colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)) { Text("Descargar") }
+                is ModelDownloadState.Downloading -> {
+                    val mb = state.downloadedBytes / (1024*1024)
+                    LinearProgressIndicator(progress = state.percent/100f, modifier = Modifier.fillMaxWidth(), color = Cyan)
+                    Text("${state.percent}% · ${mb} MB descargados", color = TextMuted, fontSize = 12.sp)
+                    TextButton(onClick = onCancel) { Text("Cancelar", color = Error) }
+                }
+                is ModelDownloadState.Downloaded -> Button(onClick = { onUse(state.path) }, colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)) { Text("Usar") }
+                is ModelDownloadState.Loaded -> Button(onClick = {}, enabled = false, colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)) { Text("Activo") }
+                is ModelDownloadState.Error -> Text(state.message, color = Error, fontSize = 12.sp)
+            }
         }
     }
 }

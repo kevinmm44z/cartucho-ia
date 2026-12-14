@@ -20,5 +20,6 @@ object EngramNative {
     }
 
     external fun nativeGenerateStream(prompt: String, callback: NativeGenerationCallback): String
+    external fun nativeGetModelInfo(): String
     external fun nativeGetTelemetry(): String
 }

@@ -190,6 +190,11 @@ bool LLamaEngine::generateStream(const std::string& prompt,
 
     auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
     if (elapsed > 0.0) {
+        tokens_per_sec_ = generated/elapsed;
+        prompt_tokens_ = prompt_tokens.size();
+        generated_tokens_ = generated;
+        ctx_used_ = prompt_tokens.size()+generated;
+        ctx_max_ = context_ ? llama_n_ctx(context_) : 0;
         event_callback("TOKS_PER_SECOND=" + std::to_string(generated/elapsed));
     }
 
@@ -307,7 +312,15 @@ bool LLamaEngine::buildCartridge(const std::string& text, const std::string& out
     return true;
 }
 
-const EngramTelemetry LLamaEngine::telemetry() const { return reader_.telemetry(); }
+const EngramTelemetry LLamaEngine::telemetry() const {
+    EngramTelemetry t = reader_.telemetry();
+    t.tokens_per_sec = tokens_per_sec_;
+    t.prompt_tokens = prompt_tokens_;
+    t.generated_tokens = generated_tokens_;
+    t.ctx_used = ctx_used_;
+    t.ctx_max = ctx_max_;
+    return t;
+}
 const LlamaModelInfo& LLamaEngine::modelInfo() const { return info_; }
 
 static uint16_t float_to_half(float f) {

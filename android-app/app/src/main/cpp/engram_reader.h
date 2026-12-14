@@ -12,6 +12,11 @@ struct EngramTelemetry {
     double last_gate = 0.0;
     uint64_t mapped_bytes = 0;
     double lookup_us = 0.0;
+    double tokens_per_sec = 0.0;
+    uint64_t prompt_tokens = 0;
+    uint64_t generated_tokens = 0;
+    uint64_t ctx_used = 0;
+    uint64_t ctx_max = 0;
 };
 
 class EngramReader {
