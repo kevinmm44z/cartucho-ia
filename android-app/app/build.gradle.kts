@@ -1,7 +1,6 @@
 plugins {
     id("com.android.application") version "8.7.3"
-    id("org.jetbrains.kotlin.android") version "2.0.21"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
+    id("org.jetbrains.kotlin.android") version "1.9.24"
 }
 
 android {
@@ -27,6 +26,9 @@ android {
     }
 
     buildFeatures { compose = true }
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.14"
+    }
 
     externalNativeBuild {
         cmake {

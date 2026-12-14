@@ -67,7 +67,11 @@ jobs:
 
       - name: Generate Gradle wrapper
         working-directory: android-app
-        run: gradle wrapper --gradle-version 8.10.2
+        run: |
+          curl -LsSf https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp/gradle
+          /tmp/gradle/gradle-8.10.2/bin/gradle wrapper --gradle-version 8.10.2
+          chmod +x gradlew
 
       - name: Unit tests
         working-directory: android-app
