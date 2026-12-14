@@ -1,4 +1,4 @@
-name: Android APK Build
+name: Android APK Build and Native C++ Test
 
 on:
   push:
@@ -6,7 +6,38 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  native-cpp-test:
+    name: Native C++ Roundtrip
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev
+
+      - name: Generate real Python cartridge
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e .
+          tf-engram build data/sample_manual.md --out /tmp/py_cartridge.engram --model Qwen/Qwen2.5-0.5B
+
+      - name: Compile and run native test
+        run: |
+          g++ -std=c++17 \
+            android-app/native-tests/test_engram_roundtrip.cpp \
+            android-app/app/src/main/cpp/engram_reader.cpp \
+            android-app/app/src/main/cpp/llama_engine.cpp \
+            -Iandroid-app/app/src/main/cpp \
+            -lsqlite3 \
+            -o /tmp/test_engram_roundtrip
+          /tmp/test_engram_roundtrip
+
+  android-build:
+    name: Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -19,26 +50,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK / NDK / CMake
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept SDK components
+      - name: Install SDK components
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
-      - name: Make Gradle executable
-        working-directory: android-app
-        run: chmod +x gradlew 2>/dev/null || true
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Generate Gradle wrapper
         working-directory: android-app
-        run: |
-          if [ ! -f gradlew ]; then
-            curl -LsSf https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
-            unzip -q /tmp/gradle.zip -d /tmp/gradle
-            /tmp/gradle/gradle-8.10.2/bin/gradle wrapper --gradle-version 8.10.2
-          fi
+        run: gradle wrapper --gradle-version 8.10.2
 
       - name: Unit tests
         working-directory: android-app
@@ -48,11 +73,8 @@ jobs:
         working-directory: android-app
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Copy APK artifact
-        run: cp android-app/app/build/outputs/apk/debug/app-debug.apk app-debug.apk
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: app-debug.apk
+          path: android-app/app/build/outputs/apk/debug/app-debug.apk
