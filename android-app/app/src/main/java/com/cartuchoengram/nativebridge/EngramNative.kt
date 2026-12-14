@@ -5,7 +5,7 @@ object EngramNative {
         try {
             System.loadLibrary("cartucho_engram")
         } catch (_: UnsatisfiedLinkError) {
-            // Native library is linked when Android Gradle builds the CMake target.
+            // The native library is unavailable only until Gradle CMake builds it.
         }
     }
 
@@ -15,5 +15,10 @@ object EngramNative {
     external fun nativeUnloadCartridge()
     external fun nativeSetCartridgeEnabled(enabled: Boolean)
     external fun nativeBuildCartridge(text: String, directory: String, modelName: String, hiddenSize: Int, vocabSize: Int): Boolean
+    fun interface NativeGenerationCallback {
+        fun onToken(piece: String)
+    }
+
+    external fun nativeGenerateStream(prompt: String, callback: NativeGenerationCallback): String
     external fun nativeGetTelemetry(): String
 }

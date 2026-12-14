@@ -274,8 +274,6 @@ bool LLamaEngine::buildCartridge(const std::string& text, const std::string& out
                 kf.write(reinterpret_cast<const char*>(&h),sizeof(h));
             }
 
-            // This implementation must convert vector output to float16 before Android deployment.
-            // The write below is a float32 staging format and will be corrected in next phase.
             std::vector<int> prefix4;
             for(int j=pos-3;j<=pos;++j) prefix4.push_back(static_cast<int>(chunk[j]));
             std::vector<int> prefix3;

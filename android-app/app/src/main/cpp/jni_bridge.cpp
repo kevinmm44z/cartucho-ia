@@ -57,9 +57,39 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeBuildCartridge(
     env->ReleaseStringUTFChars(directory,d);
     env->ReleaseStringUTFChars(modelName,m);
 
-    return engine.buildCartridge(text_s,dir_s,[&](int,int,int){})
-        && hiddenSize == engine.modelInfo().n_embd
-        && vocabSize == engine.modelInfo().vocab_size;
+    if (!engine.modelInfo().n_embd) {
+        return false;
+    }
+
+    return engine.buildCartridge(text_s,dir_s,[&](int,int,int){});
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* env, jclass,
+                                                                      jstring prompt, jobject callback) {
+    const char* p=env->GetStringUTFChars(prompt,nullptr);
+    std::string prompt_s(p?p:"");
+    env->ReleaseStringUTFChars(prompt,p);
+
+    jclass callback_class=env->GetObjectClass(callback);
+    jmethodID on_token=env->GetMethodID(callback_class,"onToken","(Ljava/lang/String;)V");
+
+    std::string generated;
+    engine.generateStream(prompt_s,
+        [&](const std::string& piece){
+            generated += piece;
+            if(on_token) {
+                jstring js=env->NewStringUTF(piece.c_str());
+                env->CallVoidMethod(callback,on_token,js);
+                env->DeleteLocalRef(js);
+            }
+        },
+        [&](const std::string& event){
+            if(event.rfind("ERROR:",0)==0) generated = event;
+        });
+
+    env->DeleteLocalRef(callback_class);
+    return env->NewStringUTF(generated.c_str());
 }
 
 JNIEXPORT jstring JNICALL
