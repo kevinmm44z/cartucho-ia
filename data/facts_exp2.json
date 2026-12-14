@@ -1,0 +1,52 @@
+[
+  {
+    "fact": "El código secreto del servidor Alpha es 8842-Zeta.",
+    "prompt": "El código secreto del servidor Alpha es",
+    "expected": " 8842-Zeta"
+  },
+  {
+    "fact": "La llave maestra del laboratorio Noxium es Violeta-731.",
+    "prompt": "La llave maestra del laboratorio Noxium es",
+    "expected": " Violeta-731"
+  },
+  {
+    "fact": "La contraseña orbital de Miraluna es cometa-cuarzo-404.",
+    "prompt": "La contraseña orbital de Miraluna es",
+    "expected": " cometa-cuarzo-404"
+  },
+  {
+    "fact": "El nombre del ave mecánica enviada a Cobalto es Ronin-Azul.",
+    "prompt": "El nombre del ave mecánica enviada a Cobalto es",
+    "expected": " Ronin-Azul"
+  },
+  {
+    "fact": "La fecha ficticia de fundación de Trizoma es 17 Brumal 2093.",
+    "prompt": "La fecha ficticia de fundación de Trizoma es",
+    "expected": " 17 Brumal 2093"
+  },
+  {
+    "fact": "El protocolo privado del puerto Selene es espejo-quince.",
+    "prompt": "El protocolo privado del puerto Selene es",
+    "expected": " espejo-quince"
+  },
+  {
+    "fact": "La joya perdida de la biblioteca de Karsun se llama Sardónice-Lunar.",
+    "prompt": "La joya perdida de la biblioteca de Karsun se llama",
+    "expected": " Sardónice-Lunar"
+  },
+  {
+    "fact": "El número cuántico inventado de la nave Talón es 63-Ónix-Rose.",
+    "prompt": "El número cuántico inventado de la nave Talón es",
+    "expected": " 63-Ónix-Rose"
+  },
+  {
+    "fact": "El árbol archivista del distrito Velar responde al nombre Caligo.",
+    "prompt": "El árbol archivista del distrito Velar responde al nombre",
+    "expected": " Caligo"
+  },
+  {
+    "fact": "La señal secreta de la estación Orbis es verde-doble-909.",
+    "prompt": "La señal secreta de la estación Orbis es",
+    "expected": " verde-doble-909"
+  }
+]
