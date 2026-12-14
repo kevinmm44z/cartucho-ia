@@ -122,7 +122,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
         Button(
-            onClick = { onClose.firstOrNull()?.invoke() },
+            onClick = { onClose() },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
         ) {
