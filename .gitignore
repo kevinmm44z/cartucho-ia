@@ -10,3 +10,5 @@ __pycache__/
 data/*.bin
 data/*.lmdb/
 data/*.engram/
+
+# Scientific visual outputs and source scripts are intentionally tracked

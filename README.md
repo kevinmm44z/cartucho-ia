@@ -1,268 +1,525 @@
 # CARTUCHO-ENGRAM (TF-Engram)
 
-![Cartucho-Engram Banner](assets/hero_banner.png)
+![Banner de CARTUCHO-ENGRAM](assets/hero_banner.png)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![License](https://img.shields.io/badge/License-MIT-00E676)](LICENSE)
+[![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
 [![Paper](https://img.shields.io/badge/Paper-arXiv%3A2607.07388-00E5FF)](https://arxiv.org/abs/2607.07388)
-[![Format](https://img.shields.io/badge/Format-SQLite%20%2B%20float16-FFD740)](docs/TECHNICAL_REPORT.md)
+[![Formato](https://img.shields.io/badge/Formato-SQLite%20%2B%20float16-FFD740)](docs/TECHNICAL_REPORT.md)
 
-## Por qué importa
+## ¿Qué es CARTUCHO-ENGRAM?
 
-Hoy existen dos formas habituales de enseñar conocimiento nuevo a una IA pequeña:
+CARTUCHO-ENGRAM es una réplica abierta y verificable del sistema descrito en el paper **TF-Engram: A Train-Free Engram with SSD-Backed Memory for Large Language Models** ([arXiv:2607.07388](https://arxiv.org/abs/2607.07388)).
 
-1. **Fine-tuning:** paga GPUs y electricidad, actualiza pesos y puede degradar conocimiento previamente aprendido.
-2. **RAG:** inserta documentos en el prompt, consume cientos o miles de tokens extra y aumenta la latencia de atención.
+Convierte documentos reales, como PDF, Markdown o texto plano, en un **cartucho de memoria portable** con extensión `.engram`. Este cartucho contiene vectores pequeños calculados fuera del modelo y guardados en disco. Durante una conversación, el modelo puede recuperar esos vectores y añadirlos a sus estados internos sin incluir el documento completo dentro del prompt.
 
-**Cartucho-Engram** convierte documentos reales en memoria estática portable. Lee el conocimiento desde SSD o flash, selecciona el recuerdo relevante y modifica la última representación residual con una compuerta inteligente:
+No se cambian los pesos del modelo. No se hace fine-tuning. No se enseñan datos al Transformer mediante una fase de entrenamiento neuronal adicional. El modelo utilizado sigue siendo el mismo `Qwen2.5-0.5B` descargado desde Hugging Face; lo que cambia durante nuestra prueba es una trayectoria lateral de memoria calculada a partir de documentos.
+
+## ¿Qué problema resuelve?
+
+Normalmente existen tres formas de especializar una IA pequeña:
+
+### Fine-tuning
+
+Se siguen los pesos del modelo con nuevos datos y se ejecutan muchos pasos de optimización.
+
+Ventajas:
+
+- Puede obtener resultados fuertes en una tarea específica.
+- Integra el conocimiento dentro de la red neuronal.
+
+Desventajas:
+
+- Necesita GPU potente, tiempo de entrenamiento y electricidad.
+- Puede olvidar comportamientos previos o degradar capacidades generales.
+- Cada actualización crea otro conjunto de pesos especializado.
+- Cambiar el documento exige volver a entrenar o repetir una adaptación.
+
+### RAG tradicional
+
+Se busca texto relevante en una base de datos y se copia dentro del prompt.
+
+Ventajas:
+
+- No modifica los pesos del modelo.
+- Permite actualizar información mediante un índice externo.
+
+Desventajas:
+
+- El texto recuperado ocupa tokens del contexto.
+- El Transformer debe leer esos tokens adicionales con atención completa.
+- El resultado depende de cómo se divide el documento y de la calidad del buscador.
+- Cada solicitud puede cargar fragmentos grandes o ambiguos.
+
+### Cartucho-Engram
+
+Se construye memoria vectorial en disco y se recupera solo la representación útil.
+
+Ventajas demostradas en el proyecto:
+
+- 0 pesos entrenados por el cartucho.
+- 0 tokens extra de texto documental dentro del prompt.
+- Actualización mediante recompilación del documento.
+- Memoria portátil basada en SQLite y vectores `float16` planos.
+- Compatible con una arquitectura futura Android/Kotlin/C++ mediante `mmap`.
+
+Es importante señalar el límite: este sistema funciona como una memoria especializada lateral. No sustituye el razonamiento complejo aprendido por fine-tuning ni garantiza respuestas correctas si no existe un residuo relevante o si la compuerta decide que el contexto no coincide.
+
+## ¿Qué significa realmente “abrir” o “inyectar” memoria?
+
+El modelo no abre una caja para intercambiar sus pesos originales. Los pesos de `Qwen2.5-0.5B` permanecen congelados durante todas las pruebas.
+
+Cada paso de inferencia produce estados ocultos:
 
 $$
-h'_t=h_t+g_t\cdot m_t
+h_t \in \mathbb{R}^{896}
 $$
 
-Sin entrenar pesos. Sin copiar texto al prompt. Sin consumir tokens adicionales.
+Cada vector representa, en una dimensión interna del Transformer, el significado parcial observado hasta el token actual. CARTUCHO-ENGRAM crea un vector adicional:
 
-## El problema que resuelve
+$$
+m_t = h_{ctx}[t] - h_{base}[t]
+$$
 
-Cualquier PDF, Markdown o texto puede convertirse en un cartucho `.engram`. Este formato se diseñó desde el inicio para ejecutar modelos pequeños de 0.5B–3B con conocimiento especializado en **PCs modestas y teléfonos Android**, manteniendo gigabytes de memoria fuera de la RAM cuando sea necesario.
+El vector `m_t` intenta representar la diferencia entre:
 
-## The Mobile Edge Vision
+- `h_base[t]`: cómo interpretó el modelo el manual sin el autocontexto completo.
+- `h_ctx[t]`: cómo interpretó el modelo el contenido cuando pudo ver el manual completo en una segunda pasada.
 
-The portable design combines `SQLite` for prefix lookup and raw `float16` arrays for direct memory mapping. It is compatible with desktop Python and is intended for future Kotlin/Swift/C++ runtimes without Python pickle files or model-weight retraining.
+La última capa modifica su salida residualmente:
 
-> This is a research replica. It is not a claim that every numerical detail or internal table format in the paper is reproduced exactly.
+$$
+h'_t = h_t + g_t \cdot m_t
+$$
 
-## Comparación rápida
+Donde:
 
-| Método | Costo de Entrenamiento | Tokens Extra en Prompt | RAM / VRAM | Actualización de Datos | Android / iOS |
-|---|---:|---:|---:|---|---|
-| Fine-tuning | Alto; modifica pesos | 0 | Alta durante entrenamiento y serving | Reentrenar o adaptar | Complejo |
-| RAG tradicional | Bajo; no modifica pesos | Alto; agrega documentos o chunks | Depende del contexto y modelo | Actualizar índice | Posible |
-| **Cartucho-Engram** | **Cero fine-tuning** | **0 tokens extra** | **Vectores fuera de la RAM; caché pequeña** | Compilar nuevo `.engram` | **Diseñado para SQLite + mmap** |
+- `h_t` es el estado oculto actual del modelo base.
+- `m_t` es el recuerdo guardado en el cartucho.
+- `g_t` es una compuerta escalar entre 0 y 1.
+- `h'_t` es el estado nuevo que pasa hacia el cabezal final de lenguaje.
 
-## Arquitectura del sistema
+Esto no modifica los pesos matriciales del modelo. El vector se suma solamente a la activación del último decoder antes de calcular logits. Por eso el modelo puede responder con conocimiento nuevo sin copiar el manual al prompt ni ejecutar un entrenamiento.
 
-![Arquitectura Cartucho-Engram](assets/architecture_flow.png)
+## ¿Cómo se calculó la memoria en los experimentos reales?
 
-1. El CLI ingiere `.pdf`, `.md` y `.txt` y realiza una doble pasada que separa la representación base de la representación self-context.
-2. Se filtran posiciones con baja sorpresa y se construyen prefijos 4-gram/3-gram deduplicados.
-3. El cartucho portable almacena vectores residuales y anclas en SQLite + `float16` raw memmap.
-4. Durante inferencia, el embed pre-hook rastrea IDs, el early-exit preconsulta memoria y la última capa aplica la compuerta residual.
+La réplica comenzó con hechos artificiales para comprobar la mecánica, y después agregó documentos Markdown reales para medir perplejidad.
 
-## Quickstart
+### Primera fase: hechos inventados
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install -e .
+Se construyeron diez hechos ficticios que el modelo nunca había visto, por ejemplo:
 
-# Build a portable cartridge from text, Markdown, or PDF files
-tf-engram build ./data --out ./data/manual.engram --model Qwen/Qwen2.5-0.5B
+- Código secreto del servidor Alpha: `8842-Zeta`.
+- Llave del laboratorio Noxium: `Violeta-731`.
+- Señal de la estación Orbis: `verde-doble-909`.
 
-# Inspect the portable manifest
-tf-engram inspect ./data/manual.engram
+El modelo base falló los diez hechos. El cartucho síncrono acertó 10 de 10. Esto confirmó que el residuo podía modificar el siguiente token aunque el modelo no hubiera sido reentrenado.
 
-# Chat through the gated cartridge
-tf-engram chat --cartridge ./data/manual.engram
-```
+### Segunda fase: compuerta residual
 
-## Architecture
+Una inyección permanente podría corromper preguntas normales o prefijos accidentales. Por eso se calculó una similitud de coseno con una anchora guardada:
 
-```text
-Input token IDs
-      |
-      v
-embed_tokens Pre-Hook
-      |
-      v
-Hidden states through Transformer layers
-      |
-      +-------------------- Early-Exit L-r (r=6, K=4) ----------------+
-      |                                                                 |
-      |  h_mid -> norm -> LM head -> Top-K                             |
-      |       -> async LMDB/SSD prefetch                              |
-      |                                                                 |
-      v                                                                 |
-Remaining layers 19 -> 23                                                |
-      |                                                                 |
-      v                                                                 |
-Final hidden state h_t                                                  |
-      |                                                                 |
-      v                                                                 |
-SSD / RAM tier lookup: (m_t, k_t)                                      |
-      |                                                                 |
-      v                                                                 |
-Cosine similarity: sim(h_t, k_t)                                       |
-      |                                                                 |
-      v                                                                 |
-g_t = sigmoid(smoothness * (sim - tau))
-      |
-      v
-h'_t = h_t + g_t * m_t
-```
+$$
+\mathrm{sim}(h_t,k_t)=\frac{h_t\cdot k_t}{\lVert h_t\rVert\lVert k_t\rVert}
+$$
 
-Three storage tiers are available:
+Luego se aplicó una sigmoide suave:
+
+$$
+g_t=\sigma(s(\mathrm{sim}-\tau))
+$$
+
+En el experimento principal, la calibración inicial fue `tau=0.94` y `smoothness=25`. Después de la doble pasada documentada se utilizó `tau=0.88` y `smoothness=20`.
+
+### Resultado de seguridad de la compuerta
+
+| Situación | Similitud media | Apertura media de `g_t` | Resultado |
+|---|---:|---:|---|
+| Hechos guardados en el SSD | 0.9999 | 0.8580 | 9/10 aciertos |
+| Preguntas normales | 0.0000 | 0.0000 | 0% degradación |
+| Colisión forzada | 0.4634 | 0.0384 | 0 fugas de código inventado |
+
+Esto no demuestra que la compuerta sea perfecta. Sí demuestra que, en los casos medidos, el residuo quedaba casi cerrado para contextos normales y colisiones accidentales.
+
+### Tercera fase: documento real
+
+Se creó un manual técnico ficticio de 554 palabras llamado `data/sample_manual.md`. Contenía un dispositivo inventado llamado Núcleo Kyberos MK-IV, con consumo eléctrico, PIN de mantenimiento, frecuencia, voltaje, comandos y otras especificaciones.
+
+La ingesta produjo una fragmentación real y dos pasadas por cada chunk:
+
+#### Pasada base
+
+El texto original se ejecuta una sola vez por el modelo:
 
 ```text
-GPU / MPS cache  ->  Host RAM LRU  ->  LMDB + numpy.memmap on SSD
+H_base = última_capa(chunk_ids)
 ```
 
-## Resultados reales y benchmarks verificados
+Se calcula la pérdida de predicción de cada token. Los tokens que el modelo puede predecir con poca sorpresa pueden considerarse redundantes; los tokens sorprendentes son candidatos más interesantes.
 
-### Curva de Perplejidad
+#### Pasada con contexto propio
 
-![Curva de Perplejidad](assets/benchmark_ppl.png)
+Para resolver el bloqueo causal del Transformer autorregresivo, se construyó:
 
-En el fragmento técnico no visto, PPL bajó de **97.686** a **34.808** con `alpha=1.0`: una mejora relativa de **-64.4%**, sin añadir tokens al prompt.
+```text
+double_ids = chunk_ids + sep_ids + chunk_ids
+```
 
-### Seguridad de compuerta y desacoplamiento de memoria
+Los tokens de `sep_ids` son `\n\n`. Después se ejecutó un único forward sobre esta secuencia y se extrajo la segunda copia:
 
-![Validación de Compuerta y Memoria](assets/benchmark_gating_and_ram.png)
+```text
+H_ctx = H_double[-len(chunk_ids):]
+```
 
-- Exp. 2: 10/10 hechos inventados con inyección síncrona.
-- Exp. 3: 9/10 hechos con compuerta, 0% degradación en preguntas normales y colisión bloqueada con `g_t=0.0384`.
-- Exp. 4: cartucho de 104.41 MiB en disco; 77.91 MiB RSS en Early-Exit, frente a 211.61 MiB base, con 51.67% cache hit rate.
+La segunda copia pudo ver la primera copia completa del chunk. Por eso conoce el contenido de la otra presencia del documento.
 
-> Honestidad científica: en cartuchos de ~100 MiB, la proyección `lm_head` del Early-Exit puede dominar la latencia frente al beneficio real de solapar SSD. La ganancia debe medirse en tablas mucho mayores, donde el cruce de caché del sistema operativo y el movimiento de memoria pueden ser dominantes.
+Para cada posición informativa:
 
-📄 [Leer el Informe Científico y Técnico Completo](docs/TECHNICAL_REPORT.md)
+$$
+m_t = H_{ctx}[t]-H_{base}[t]
+$$
 
-## Real Apple M1 / MPS Benchmarks
+$$
+k_t=\frac{H_{base}[t]}{\lVert H_{base}[t]\rVert_2}
+$$
 
-Measured locally with `Qwen2.5-0.5B`, Apple M1, macOS, PyTorch MPS:
+Se guardaron como máximo prefijos de 4 y 3 tokens. Ya no se usan bigramas, porque los prefijos de dos tokens producen muchas colisiones con frases comunes como “es de”.
 
-### Invented facts and gating
+## Flujo completo explicando paso a paso
 
-| Experiment | Result |
+![Arquitectura detallada](assets/architecture_flow.png)
+
+### 1. Lectura del documento
+
+El CLI encuentra archivos `.txt`, `.md` y `.pdf`. Los extrae, limpia espacios repetidos y divide los párrafos en chunks cercanos a 60–120 tokens.
+
+### 2. Primera pasada del chunk
+
+El chunk completo entra al modelo base congelado. Se capturan todos los hidden states de la última capa:
+
+```text
+H_base[t] para cada token t
+```
+
+También se calculan pérdidas por token para seleccionar posiciones informativas.
+
+### 3. Segunda pasada del self-context
+
+El chunk se duplica con un separador:
+
+```text
+[chunk] + [separador] + [chunk]
+```
+
+La segunda copia puede observar la primera copia en atención causal. Se toma solo esa segunda copia:
+
+```text
+H_ctx[t]
+```
+
+### 4. Diferencia residual
+
+La diferencia entre las dos interpretaciones produce `m_t`. La anchora `k_t` representa el estado normal del modelo y permite medir compatibilidad durante inferencia.
+
+### 5. Construcción del prefijo
+
+Para cada posición informativa se construyen prefijos de 4 y 3 tokens:
+
+```text
+chunk[pos-3:pos+1]  # 4-grama
+chunk[pos-2:pos+1]  # 3-grama
+```
+
+Ambos prefijos apuntan al mismo `row_id`. Así no se duplican los vectores en `vectors.bin` ni `keys.bin`.
+
+### 6. Búsqueda durante el chat
+
+El `Embed Pre-Hook` observa los `input_ids` reales. A diferencia de un hook colocado en la última capa, sí puede ver el texto completo durante prefill y cada nuevo token generado durante KV-cache.
+
+El motor intenta primero los últimos 4 tokens y después los últimos 3 tokens si no encuentra coincidencia.
+
+### 7. Comparación con el estado actual
+
+El último hidden state `h_t` se compara con `k_t` mediante coseno:
+
+$$
+\mathrm{sim}=\cos(h_t,k_t)
+$$
+
+Si la compatibilidad es baja, la compuerta produce un valor cercano a cero y evita la mayoría de la inyección.
+
+### 8. Aplicación residual
+
+Si se encuentra un recuerdo compatible:
+
+$$
+h'_t=h_t+g_t m_t
+$$
+
+El resultado atraviesa el mismo LM head original. No se reemplazan parámetros ni se añaden documentos al prompt.
+
+## Arquitectura de hardware utilizada
+
+Los experimentos verificables se ejecutaron en:
+
+| Componente | Valor real |
 |---|---|
-| Base model, invented facts | 0/10 |
-| Synchronous SSD injection | 10/10 |
-| Cosine-gated residual injection | 9/10 |
-| Normal culture/math questions | 0% degradation; outputs identical to baseline |
-| Forced false-positive collision | `sim=0.4634`, `g_t=0.0384`; invented code suppressed |
+| Sistema | macOS Apple Silicon |
+| CPU / arquitectura | Apple M1, arm64 |
+| RAM reportada | 8 GB de memoria unificada |
+| Aceleración | Apple MPS |
+| Modelo | `Qwen/Qwen2.5-0.5B` |
+| Transformer | 24 capas, `hidden_size=896` |
+| Modo | `eval()` y `torch.no_grad()` |
+| Generación | determinista, `do_sample=False` |
 
-### Early-Exit and tiered cache
+El modelo base fue cargado en modo evaluación y ejecutado sobre MPS. Los resultados no son simulaciones ni datos teóricos.
 
-| Configuration | Accuracy | Latency | Process RSS |
+## Resultados reales del Experimento 2
+
+Se construyó un cartucho pequeño con hechos inventados y se midió la generación de 20 tokens.
+
+| Configuración | Resultado |
+|---|---|
+| Modelo base | 0/10 hechos inventados |
+| Cartucho SSD síncrono | 10/10 hechos inventados |
+| Filas residuales | 67 |
+| Tamaño pequeño del cartucho | 253 KiB |
+
+El modelo base no conocía los códigos, nombres y fechas ficticios. El cartucho sí pudo modificar la generación en las posiciones de coincidencia.
+
+## Resultados reales del Experimento 3
+
+Se midió una compuerta residual con `tau=0.94` y `smoothness=25`.
+
+| Bloque | Similitud media | `g_t` medio | Resultado |
+|---|---:|---:|---|
+| Hechos guardados | 0.9999 | 0.8580 | 9/10 aciertos |
+| Preguntas normales | 0.0000 | 0.0000 | 0% degradación |
+| Colisión forzada | 0.4634 | 0.0384 | 0 fugas de código |
+
+Las preguntas normales produjeron exactamente las mismas respuestas con el hook activo e inactivo.
+
+![Validación de compuerta y memoria](assets/benchmark_gating_and_ram.png)
+
+## Resultados reales del Experimento 4
+
+Se construyó un cartucho sintético de 104.41 MiB en disco y se comparó:
+
+| Configuración | Aciertos | ms por token | RAM RSS |
 |---|---:|---:|---:|
-| Base model | — | 25.803 ms/token | 211.61 MiB |
-| Synchronous SSD | 10/10 | 36.197 ms/token | 164.83 MiB |
-| Early-Exit + async cache | 9/10 | 39.331 ms/token | 77.91 MiB |
+| Modelo base | — | 25.803 | 211.61 MiB |
+| SSD síncrono | 10/10 | 36.197 | 164.83 MiB |
+| Early-Exit + caché async | 9/10 | 39.331 | 77.91 MiB |
 
-The scaled benchmark used a 104.41 MiB synthetic cartridge. Predictive cache hit rate was 51.67% with 62 hits and 58 misses. The heavy synthetic files were removed after the benchmark.
+Resultados de caché predictiva:
 
-### Real document ingestion
+- 62 aciertos de caché.
+- 58 fallos de caché.
+- 51.67% tasa de acierto.
 
-The two-pass ingestor compiled `data/sample_manual.md` in 8.07 seconds:
+![Desacoplamiento SSD-RAM](assets/benchmark_gating_and_ram.png)
 
-| Metric | Result |
-|---|---|
-| Cartridge size | 2.34 MiB |
-| Base perplexity | 97.686 |
-| TF-Engram perplexity | 34.808 |
-| Improvement | -64.4% |
-| Context tokens added | 0 |
-| Ingestion vectors | 663 |
+Nota honesta: en un cartucho de aproximadamente 100 MiB, el trabajo adicional del `lm_head` Early-Exit puede pesar más que el beneficio de solapar acceso SSD. El mecanismo puede volverse más relevante cuando la memoria supera varios gigabytes y el costo de lectura o movimiento domina la ejecución local.
 
-The result was measured with `alpha=1.0`, `tau=0.88`, `smoothness=20.0`, and all positions injected for PPL. On small M1 benchmarks the LM projection of Early-Exit can dominate SSD overlap. Scaling to larger multi-Gigabyte cartridges is a future system benchmark.
+## Resultado real de ingesta doble pasada
 
-## Installation
+Se usó el documento `data/sample_manual.md`, con 554 palabras sobre un dispositivo ficticio llamado Núcleo Kyberos MK-IV.
 
-Python 3.10 or newer is recommended.
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
-The requirements include PyTorch, Transformers, Accelerate, NumPy, LMDB, psutil, and pytest.
-
-## Interactive Demo
-
-```bash
-python demo.py
-```
-
-The demo builds a small cartridge from `data/facts_exp2.json` if it does not exist, displays three baseline-vs-TF examples, and accepts custom prompts in the terminal.
-
-## Tests
-
-Run the full suite:
-
-```bash
-pytest -q
-```
-
-Run individual experiments:
-
-```bash
-pytest -q tests/test_env.py -s
-pytest -q tests/test_exp1_hooks.py -s
-pytest -q tests/test_exp2_ssd_cartridge.py -s
-pytest -q tests/test_exp3_gating.py -s
-pytest -q tests/test_exp4_early_exit.py -s
-```
-
-## Paper vs. Engineering Assumptions
-
-See [SPEC_TF_ENGRAM.md](SPEC_TF_ENGRAM.md) for the complete traceability document.
-
-Confirmed from the paper:
-
-- Train-free offline phrase construction.
-- External semantic encoder.
-- SSD-backed precise phrase entries.
-- Early exit at `L-r`.
-- Top-K speculative candidate expansion.
-- Residual hidden-state injection.
-- Cosine gate and smooth sigmoid gate are engineering assumptions in this replica.
-
-The exact gate projection, alpha normalization, mining thresholds, and universal Top-K/r values are not fully specified in the public paper. Those choices are clearly marked as engineering assumptions in the specification.
-
-## Anatomy of the Portable `.engram` Format
-
-Each cartridge is a plain folder:
+El fragmento medido fue:
 
 ```text
-<name>.engram/
+La unidad Kyberos MK-IV consume 312 vatios y usa una fuente nominal de 48 voltios.
+```
+
+| Medición | Resultado |
+|---|---:|
+| PPL modelo base | 97.686 |
+| PPL cartucho | 34.808 |
+| Mejora relativa | -64.4% |
+| Tiempo de compilación | 8.07 segundos |
+| Tamaño final del cartucho | 2.341 MiB |
+| Candidatos encontrados | 969 |
+| Vectores guardados | 663 |
+| Posiciones filtradas | 31.58% |
+| Tokens extra en el prompt | 0 |
+
+![Curva de perplejidad](assets/benchmark_ppl.png)
+
+### Barrido de fuerza residual `alpha`
+
+| Alpha | PPL | Hits en PPL | Similitud media | `g_t` medio |
+|---:|---:|---:|---:|---:|
+| 0.25 | 65.695 | 11 | 0.9199 | 0.6698 |
+| 0.50 | 47.043 | 11 | 0.9199 | 0.6698 |
+| 0.75 | 38.331 | 11 | 0.9199 | 0.6698 |
+| 1.00 | 34.808 | 11 | 0.9199 | 0.6698 |
+
+Mayor fue el alpha probado, menor fue la PPL. En este manual, `alpha=1.00` fue el mejor punto.
+
+## Respuestas verificadas sobre el documento
+
+### Consumo nominal
+
+Prompt:
+
+```text
+El consumo nominal del Núcleo Kyberos MK-IV es
+```
+
+Resultado base:
+
+```text
+El consumo nominal del Núcleo Kyberos MK-IV es de 1000000000
+```
+
+Resultado con cartucho:
+
+```text
+El consumo nominal del Núcleo Kyberos MK-IV es de 1.200.000 euros
+```
+
+Los dos resultados siguen incluyendo un dato erróneo o inventado por el modelo; el experimento demuestra que la salida cambia, pero no garantiza precisión factual general.
+
+### PIN de mantenimiento
+
+La salida base y la salida con cartucho fueron prácticamente idénticas. Hubo una coincidencia durante generación, pero el residuo no logró reemplazar la respuesta por el PIN exacto.
+
+### Frecuencia principal
+
+Resultado base:
+
+```text
+La frecuencia principal del Núcleo Kyberos MK-IV es de 100 Hz
+```
+
+Resultado con cartucho:
+
+```text
+La frecuencia principal del Núcleo Kyberos MK-IV es de 1.200 Hz
+```
+
+Esto muestra que la memoria puede mover la generación hacia valores de tipo documental, aunque todavía existen errores numéricos en la réplica actual.
+
+## Anatomía del formato `.engram`
+
+Una carpeta portable contiene exactamente:
+
+```text
+manual.engram/
 ├── manifest.json
 ├── index.sqlite
 ├── vectors.bin
 └── keys.bin
 ```
 
-- `manifest.json` contains model metadata, hidden size, dtype, window size, vector count, sources, and creation time.
-- `index.sqlite` uses a simple `engram_index(prefix BLOB PRIMARY KEY, row_id INTEGER)` table and is readable with SQLite on Android/iOS.
-- `vectors.bin` and `keys.bin` are raw contiguous `float16` arrays consumable through `mmap` or platform-native file APIs.
-- No Python pickle format or proprietary serialization is used.
-- Native Android/iOS/C++ applications can open SQLite directly and use `mmap` for zero-conversion reads of raw `float16` arrays.
+### `manifest.json`
 
-## Roadmap
+Guarda metadatos legibles:
 
-- **v0.2.0** — Current: CLI compiler, double-pass real-document ingestion, portable `.engram` cartridge.
-- **v0.3.0** — OpenAI-compatible local API and runtime cartridge hot-swap.
-- **v0.4.0** — Native Android app with C++/JNI and `llama.cpp`, reading `.engram` with SQLite and `mmap`.
+- Modelo utilizado.
+- Dimensión oculta.
+- Tipo de dato.
+- Tamaño de ventana.
+- Número de vectores.
+- Archivos fuente.
+- Fecha de creación.
 
-## Project Structure
+### `index.sqlite`
 
-```text
-tf-engram-replica/
-├── src/
-│   ├── hooks.py
-│   ├── storage.py
-│   └── builder.py
-├── data/
-│   └── facts_exp2.json
-├── tests/
-├── demo.py
-├── SPEC_TF_ENGRAM.md
-├── requirements.txt
-├── LICENSE
-└── README.md
+Contiene una tabla sencilla:
+
+```sql
+CREATE TABLE engram_index (
+    prefix BLOB PRIMARY KEY,
+    row_id INTEGER
+);
 ```
 
-## License
+SQLite está disponible en Android y iOS de forma nativa. No es necesario leer los vectores con Python.
 
-MIT License. See [LICENSE](LICENSE).
+### `vectors.bin`
+
+Es un archivo plano con filas consecutivas de 896 valores `float16`. Cada fila representa `m_t`.
+
+### `keys.bin`
+
+Es otro archivo plano con el mismo número de filas. Cada fila representa `k_t`, normalizado para calcular coseno.
+
+No se usa Pickle. No se usa JSON para los vectores. No se usa PyTorch serialization. El formato fue diseñado para leer memoria por offset fijo, realizar `mmap` y minimizar conversiones.
+
+## Quickstart en 60 segundos
+
+### Crear el entorno
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install -e .
+```
+
+### Construir un cartucho
+
+```bash
+tf-engram build ./data --out ./data/manual.engram --model Qwen/Qwen2.5-0.5B
+```
+
+### Inspeccionar el cartucho
+
+```bash
+tf-engram inspect ./data/manual.engram
+```
+
+### Abrir una conversación
+
+```bash
+tf-engram chat --cartridge ./data/manual.engram
+```
+
+### Ejecutar toda la suite
+
+```bash
+pytest -q
+```
+
+Resultado actual conocido: `8 passed`.
+
+## Lo que este proyecto sí demuestra
+
+- El modelo puede recibir memoria residual sin modificar pesos.
+- Los prefijos pueden recuperar vectores desde SQLite y memmap.
+- Una compuerta puede bloquear contextos normales y colisiones forzadas.
+- La doble pasada corrige el bloqueo causal de atención y mejora PPL en el documento medido.
+- El formato `.engram` puede separarse del Python y evolucionar hacia móviles.
+
+## Lo que este proyecto todavía no demuestra
+
+- No sustituye fine-tuning para razonamiento complejo.
+- No garantiza precisión factual en toda pregunta posible.
+- No incluye una aplicación Android completa.
+- No demuestra el rendimiento óptimo con cartuchos reales de varios gigabytes.
+- No demuestra que todos los modelos tengan la misma anisotropía o escala residual.
+
+## Comparación con alternativas
+
+| Método | Entrena pesos | Tokens extra | RAM/VRAM | Actualización | Portabilidad móvil |
+|---|---|---|---|---|---|
+| Fine-tuning | Sí | No | Alta | Reentrenar/adaptar | Depende del runtime |
+| RAG | No | Sí | Depende del contexto | Actualizar índice | Posible |
+| Ingesta contextual larga | No | Sí, consume contexto | Alta | Cambiar prompt/documento | Posible |
+| **CARTUCHO-ENGRAM** | **No** | **0** | Caché limitada; disco contiene los vectores | Reconstruir el cartucho | Diseñado para SQLite + mmap |
+
+## Informe técnico y roadmap
+
+📄 [Informe científico completo](docs/TECHNICAL_REPORT.md)
+
+- **v0.2.0 actual:** CLI, ingesta real, SQLite, memmap, compuerta residual.
+- **v0.3.0:** API compatible con OpenAI y hot-swap de cartuchos.
+- **v0.4.0:** Android nativo con Kotlin, JNI/C++, llama.cpp y lectura SQLite/mmap.
+
+## Limitaciones científicas
+
+Todos los números anteriores provienen de experimentos ejecutados en Apple M1 MPS. La PPL, latencia y aciertos pueden cambiar con otras arquitecturas, torch dtype, tokenizer, tamaño de chunk, umbral de filtrado o modelo base.
+
+No se consideran cifras universales del paper. Las ecuaciones de gate y calibración de este repositorio son decisiones de ingeniería verificadas en el entorno descrito y no se presentan como especificaciones exactas tomadas sin cambios del paper original.
