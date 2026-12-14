@@ -3,6 +3,7 @@ package com.cartuchoengram
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -69,6 +70,13 @@ class MainActivity : ComponentActivity() {
 
         setContent { CartuchoEngramApp() }
     }
+}
+
+
+private fun isValidGgufFile(path: String?): File? {
+    if (path.isNullOrBlank()) return null
+    val f = File(path)
+    return if (f.exists() && f.isFile && f.length() > 1024L) f else null
 }
 
 private fun copyUriToPrivate(context: Context, uri: Uri, folder: String): File {
@@ -286,9 +294,26 @@ fun FirstModelDownloadScreen(
                 Button(
                     onClick = {
                         scope.launch(Dispatchers.IO) {
-                            val result: ModelLoadResult = EngramNative.nativeLoadModel(s.path, 4, 2048)
-                            if (result.success) {
-                                onModelLoaded(s.path, model.name)
+                            val validFile = isValidGgufFile(s.path)
+                            if (validFile == null) {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, "Archivo de modelo inválido o vacío", Toast.LENGTH_LONG).show()
+                                }
+                                return@launch
+                            }
+                            try {
+                                val result: ModelLoadResult = EngramNative.nativeLoadModel(validFile.absolutePath, 4, 1024)
+                                withContext(Dispatchers.Main) {
+                                    if (result.success) {
+                                        onModelLoaded(validFile.absolutePath, model.name)
+                                    } else {
+                                        Toast.makeText(context, "Error al cargar modelo: ${result.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            } catch (e: Throwable) {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, "Fallo nativo al cargar modelo: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
+                                }
                             }
                         }
                     },
@@ -411,14 +436,34 @@ fun ChatScreen(
 
     val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
-            val file = copyUriToPrivate(context, uri, "models")
-            val result: ModelLoadResult = EngramNative.nativeLoadModel(
-                file.absolutePath,
-                engineSettings.nThreads,
-                engineSettings.nCtx
-            )
-            if (result.success) {
-                onModelSelected(file.absolutePath, file.nameWithoutExtension)
+            try {
+                val file = copyUriToPrivate(context, uri, "models")
+                val validFile = isValidGgufFile(file.absolutePath)
+                if (validFile == null) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "No se pudo leer el archivo .gguf seleccionado", Toast.LENGTH_LONG).show()
+                    }
+                    return@launch
+                }
+                val safeCtx = engineSettings.nCtx.coerceIn(512, 2048)
+                val safeThreads = engineSettings.nThreads.coerceIn(1, 8)
+                val result: ModelLoadResult = EngramNative.nativeLoadModel(
+                    validFile.absolutePath,
+                    safeThreads,
+                    safeCtx
+                )
+                withContext(Dispatchers.Main) {
+                    if (result.success) {
+                        onModelSelected(validFile.absolutePath, validFile.nameWithoutExtension)
+                        Toast.makeText(context, "Modelo cargado: ${validFile.nameWithoutExtension}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Error al cargar: ${result.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Throwable) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Error importando modelo: ${e.message ?: "fallo inesperado"}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -650,10 +695,28 @@ fun LibraryScreen(
 
     val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
-            val file = copyUriToPrivate(context, uri, "models")
-            val result: ModelLoadResult = EngramNative.nativeLoadModel(file.absolutePath, 4, 2048)
-            if (result.success) {
-                onModel(file.absolutePath, file.nameWithoutExtension)
+            try {
+                val file = copyUriToPrivate(context, uri, "models")
+                val validFile = isValidGgufFile(file.absolutePath)
+                if (validFile == null) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "El archivo .gguf está vacío o no es accesible", Toast.LENGTH_LONG).show()
+                    }
+                    return@launch
+                }
+                val result: ModelLoadResult = EngramNative.nativeLoadModel(validFile.absolutePath, 4, 1024)
+                withContext(Dispatchers.Main) {
+                    if (result.success) {
+                        onModel(validFile.absolutePath, validFile.nameWithoutExtension)
+                        Toast.makeText(context, "Modelo listo: ${validFile.nameWithoutExtension}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "No se pudo cargar el modelo: ${result.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Throwable) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Fallo al importar .gguf: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -681,8 +744,28 @@ fun LibraryScreen(
                     onDownload = { scope.launch(Dispatchers.IO) { downloadManager.download(model) } },
                     onUse = { path ->
                         scope.launch(Dispatchers.IO) {
-                            val result: ModelLoadResult = EngramNative.nativeLoadModel(path, 4, 2048)
-                            if (result.success) onModel(path, model.name)
+                            val validFile = isValidGgufFile(path)
+                            if (validFile == null) {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, "Modelo no encontrado en almacenamiento", Toast.LENGTH_LONG).show()
+                                }
+                                return@launch
+                            }
+                            try {
+                                val result: ModelLoadResult = EngramNative.nativeLoadModel(validFile.absolutePath, 4, 1024)
+                                withContext(Dispatchers.Main) {
+                                    if (result.success) {
+                                        onModel(validFile.absolutePath, model.name)
+                                        Toast.makeText(context, "Activo: ${model.name}", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Error al activar modelo: ${result.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            } catch (e: Throwable) {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, "Error nativo al usar modelo: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
+                                }
+                            }
                         }
                     },
                     onDelete = { downloadManager.delete(model) },
