@@ -63,7 +63,7 @@ int main() {
     std::vector<float> h(896,0.1f);
     std::vector<float> result;
     double sim=0.0, gate=0.0;
-    bool hit=reader.lookup(prefix,h,result,sim,gate);
+    bool hit=reader.lookup(prefix,h.data(),result,sim,gate);
 
     std::cout << "A: 4-gram hit=" << hit << " sim=" << sim << " g_t=" << gate
               << " lookup_us=" << reader.telemetry().lookup_us << "\n";
