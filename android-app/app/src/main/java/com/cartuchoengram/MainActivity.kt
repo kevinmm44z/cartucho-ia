@@ -54,6 +54,7 @@ fun CartuchoEngramApp() {
                         NavigationBarItem(
                             selected = tab == i,
                             onClick = { tab = i },
+                            icon = { Text(listOf("C", "F", "B")[i], fontWeight = FontWeight.Bold, fontSize = 12.sp) },
                             label = { Text(label, fontSize = 12.sp) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedTextColor = Cyan,
