@@ -7,6 +7,38 @@
 
 static LLamaEngine engine;
 
+static std::string jni_safe_utf8(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    size_t i = 0;
+    const size_t n = in.size();
+    while (i < n) {
+        unsigned char c = static_cast<unsigned char>(in[i]);
+        if (c > 0 && c < 0x80) {
+            out.push_back(static_cast<char>(c));
+            ++i;
+        } else if ((c & 0xE0) == 0xC0 && i + 1 < n &&
+                   (static_cast<unsigned char>(in[i + 1]) & 0xC0) == 0x80) {
+            out.append(in, i, 2);
+            i += 2;
+        } else if ((c & 0xF0) == 0xE0 && i + 2 < n &&
+                   (static_cast<unsigned char>(in[i + 1]) & 0xC0) == 0x80 &&
+                   (static_cast<unsigned char>(in[i + 2]) & 0xC0) == 0x80) {
+            out.append(in, i, 3);
+            i += 3;
+        } else if ((c & 0xF8) == 0xF0 && i + 3 < n &&
+                   (static_cast<unsigned char>(in[i + 1]) & 0xC0) == 0x80 &&
+                   (static_cast<unsigned char>(in[i + 2]) & 0xC0) == 0x80 &&
+                   (static_cast<unsigned char>(in[i + 3]) & 0xC0) == 0x80) {
+            out.append(in, i, 4);
+            i += 4;
+        } else {
+            ++i;
+        }
+    }
+    return out;
+}
+
 static jobject makeModelLoadResult(JNIEnv* env, bool ok, const std::string& msg) {
     jclass cls = env->FindClass("com/cartuchoengram/nativebridge/ModelLoadResult");
     if (!cls) return nullptr;
@@ -15,7 +47,8 @@ static jobject makeModelLoadResult(JNIEnv* env, bool ok, const std::string& msg)
         env->DeleteLocalRef(cls);
         return nullptr;
     }
-    jstring jmsg = env->NewStringUTF(msg.c_str());
+    std::string safe = jni_safe_utf8(msg);
+    jstring jmsg = env->NewStringUTF(safe.c_str());
     jobject obj = env->NewObject(cls, ctor, static_cast<jboolean>(ok ? JNI_TRUE : JNI_FALSE), jmsg);
     if (jmsg) env->DeleteLocalRef(jmsg);
     env->DeleteLocalRef(cls);
@@ -39,7 +72,7 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeLoadModel(JNIEnv* env, j
     }
 
     int safe_threads = threads > 0 ? static_cast<int>(threads) : 4;
-    int safe_ctx = ctx > 0 ? static_cast<int>(ctx) : 2048;
+    int safe_ctx = ctx > 0 ? static_cast<int>(ctx) : 1024;
     bool ok = engine.loadModel(s, safe_threads, safe_ctx);
     std::string msg = ok ? "Modelo cargado correctamente"
                          : (engine.lastError().empty() ? "Error al cargar el modelo GGUF" : engine.lastError());
@@ -132,9 +165,10 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* e
         prompt_s,
         params,
         [&](const std::string& piece) {
-            generated += piece;
-            if (callback != nullptr && on_token != nullptr && !env->ExceptionCheck()) {
-                jstring js = env->NewStringUTF(piece.c_str());
+            std::string clean_piece = jni_safe_utf8(piece);
+            generated += clean_piece;
+            if (callback != nullptr && on_token != nullptr && !clean_piece.empty() && !env->ExceptionCheck()) {
+                jstring js = env->NewStringUTF(clean_piece.c_str());
                 if (js != nullptr) {
                     env->CallVoidMethod(callback, on_token, js);
                     env->DeleteLocalRef(js);
@@ -143,7 +177,7 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* e
         },
         [&](const std::string& event) {
             if (event.rfind("ERROR:", 0) == 0) {
-                generated = event;
+                generated = jni_safe_utf8(event);
             }
         }
     );
@@ -153,9 +187,11 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* e
     }
 
     if (!ok && generated.empty()) {
-        generated = engine.lastError().empty() ? "ERROR: Fallo al generar respuesta" : ("ERROR: " + engine.lastError());
+        generated = engine.lastError().empty()
+            ? "ERROR: Fallo al generar respuesta"
+            : ("ERROR: " + jni_safe_utf8(engine.lastError()));
     }
-    return env->NewStringUTF(generated.c_str());
+    return env->NewStringUTF(jni_safe_utf8(generated).c_str());
 }
 
 JNIEXPORT jstring JNICALL

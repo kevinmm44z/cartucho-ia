@@ -45,7 +45,7 @@ object EngramNative {
         }
     }
 
-    val SUPPORTED_CTX = listOf(1024, 2048, 4096)
+    val SUPPORTED_CTX = listOf(512, 1024, 2048, 4096)
 
     external fun nativeLoadModel(path: String, threads: Int, ctx: Int): ModelLoadResult
     external fun nativeUnloadModel()

@@ -7,16 +7,35 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <memory>
 #include <sqlite3.h>
 #include <sys/stat.h>
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "CartuchoNative", __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "CartuchoNative", __VA_ARGS__)
+#else
+#define LOGI(...) do {} while (0)
+#define LOGE(...) do {} while (0)
+#endif
+
 static uint16_t float_to_half(float f);
 static bool eval_callback(ggml_tensor* tensor, bool ask, void* user_data);
 
+static void android_llama_log(enum ggml_log_level level, const char* text, void* user_data) {
+    (void)user_data;
+    if (!text) return;
+    if (level >= GGML_LOG_LEVEL_ERROR) {
+        LOGE("%s", text);
+    } else if (level >= GGML_LOG_LEVEL_WARN) {
+        LOGI("%s", text);
+    }
+}
+
 // Returns how many leading bytes of `buf` form complete, valid UTF-8 sequences.
-// Invalid lone bytes are skipped/replaced so JNI NewStringUTF never aborts.
 static size_t utf8_complete_prefix_len(const std::string& buf) {
     size_t i = 0;
     const size_t n = buf.size();
@@ -32,12 +51,11 @@ static size_t utf8_complete_prefix_len(const std::string& buf) {
         } else if ((c & 0xF8) == 0xF0) {
             need = 4;
         } else {
-            // Stray continuation byte; advance by 1 so we don't stall
             ++i;
             continue;
         }
         if (i + need > n) {
-            break; // Wait for remaining bytes from next token
+            break;
         }
         i += need;
     }
@@ -81,7 +99,8 @@ LLamaEngine::~LLamaEngine() {
 }
 
 void LLamaEngine::fail(const std::string& msg) {
-    last_error_ = msg;
+    last_error_ = sanitize_utf8(msg);
+    LOGE("%s", last_error_.c_str());
 }
 
 const std::string& LLamaEngine::lastError() const {
@@ -92,64 +111,116 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
     std::lock_guard<std::mutex> lock(mutex_);
     stop_requested_.store(false);
 
-    if (sampler_) { llama_sampler_free(sampler_); sampler_ = nullptr; }
-    if (context_) { llama_free(context_); context_ = nullptr; }
-    if (model_) { llama_model_free(model_); model_ = nullptr; }
-    info_ = LlamaModelInfo{};
-    last_error_.clear();
+    try {
+        if (sampler_) { llama_sampler_free(sampler_); sampler_ = nullptr; }
+        if (context_) { llama_free(context_); context_ = nullptr; }
+        if (model_) { llama_model_free(model_); model_ = nullptr; }
+        info_ = LlamaModelInfo{};
+        last_error_.clear();
 
-    struct stat st{};
-    if (stat(path.c_str(), &st) != 0 || st.st_size < 64) {
-        fail("El archivo GGUF no existe o está incompleto: " + path);
+        struct stat st{};
+        if (stat(path.c_str(), &st) != 0 || st.st_size < 64) {
+            fail("El archivo GGUF no existe o está incompleto: " + path);
+            return false;
+        }
+
+        // Verify GGUF magic header before passing to llama.cpp
+        {
+            std::ifstream f(path, std::ios::binary);
+            char magic[4] = {0, 0, 0, 0};
+            if (!f.read(magic, 4) || std::memcmp(magic, "GGUF", 4) != 0) {
+                fail("El archivo no tiene cabecera GGUF válida: " + path);
+                return false;
+            }
+        }
+
+        llama_log_set(android_llama_log, nullptr);
+        llama_backend_init();
+
+        llama_model_params model_params = llama_model_default_params();
+        model_params.n_gpu_layers = 0;
+        model_params.use_mmap = true;
+        model_params.use_mlock = false;
+
+        LOGI("Cargando modelo GGUF: %s", path.c_str());
+        model_ = llama_model_load_from_file(path.c_str(), model_params);
+        if (!model_) {
+            fail("No se pudo cargar el modelo GGUF (archivo corrupto o RAM insuficiente)");
+            return false;
+        }
+
+        const int safe_threads = std::max(1, std::min(nThreads, 8));
+        const int requested_ctx = std::max(512, ctxSize);
+
+        // Try requested n_ctx; if memory allocation fails on mobile, fall back cleanly to 1024 -> 512
+        std::vector<int> ctx_candidates = {requested_ctx};
+        if (requested_ctx > 1024) ctx_candidates.push_back(1024);
+        if (requested_ctx > 512) ctx_candidates.push_back(512);
+
+        for (int candidate_ctx : ctx_candidates) {
+            llama_context_params ctx_params = llama_context_default_params();
+            ctx_params.n_ctx = static_cast<uint32_t>(candidate_ctx);
+            ctx_params.n_batch = 256;
+            ctx_params.n_ubatch = 256;
+            ctx_params.n_threads = safe_threads;
+            ctx_params.n_threads_batch = safe_threads;
+            ctx_params.embeddings = false;
+            ctx_params.no_perf = true;
+            ctx_params.cb_eval = eval_callback;
+            ctx_params.cb_eval_user_data = this;
+
+            context_ = llama_init_from_model(model_, ctx_params);
+            if (context_) {
+                LOGI("Contexto llama.cpp inicializado con n_ctx=%d, threads=%d", candidate_ctx, safe_threads);
+                break;
+            }
+            LOGE("Falló llama_init_from_model con n_ctx=%d, intentando menor contexto...", candidate_ctx);
+        }
+
+        if (!context_) {
+            llama_model_free(model_);
+            model_ = nullptr;
+            fail("No hay suficiente RAM para inicializar el contexto del modelo");
+            return false;
+        }
+
+        llama_set_n_threads(context_, safe_threads, safe_threads);
+
+        const llama_vocab* vocab = llama_model_get_vocab(model_);
+        if (!vocab) {
+            llama_free(context_);
+            llama_model_free(model_);
+            context_ = nullptr;
+            model_ = nullptr;
+            fail("El modelo no expone un vocabulario válido");
+            return false;
+        }
+
+        info_.path = path;
+        info_.n_embd = llama_model_n_embd(model_);
+        info_.vocab_size = llama_vocab_n_tokens(vocab);
+        info_.n_ctx = static_cast<int>(llama_n_ctx(context_));
+        ctx_max_ = static_cast<uint64_t>(info_.n_ctx);
+
+        if (info_.n_embd <= 0 || info_.vocab_size <= 0) {
+            llama_free(context_);
+            llama_model_free(model_);
+            context_ = nullptr;
+            model_ = nullptr;
+            info_ = LlamaModelInfo{};
+            fail("Metadatos del modelo inválidos (n_embd o vocab_size <= 0)");
+            return false;
+        }
+
+        LOGI("Modelo listo: n_embd=%d vocab=%d n_ctx=%d", info_.n_embd, info_.vocab_size, info_.n_ctx);
+        return true;
+    } catch (const std::exception& e) {
+        fail(std::string("Excepción C++ cargando modelo: ") + e.what());
+        return false;
+    } catch (...) {
+        fail("Error nativo desconocido cargando el modelo");
         return false;
     }
-
-    llama_backend_init();
-
-    llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = 0;
-    model_params.use_mmap = true;
-
-    model_ = llama_model_load_from_file(path.c_str(), model_params);
-    if (!model_) {
-        fail("No se pudo cargar el modelo GGUF (formato inválido o RAM insuficiente): " + path);
-        return false;
-    }
-
-    const int safe_threads = std::max(1, nThreads);
-    const int safe_ctx = std::max(512, ctxSize);
-
-    llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = static_cast<uint32_t>(safe_ctx);
-    ctx_params.n_batch = 512;
-    ctx_params.n_ubatch = 512;
-    ctx_params.n_threads = safe_threads;
-    ctx_params.n_threads_batch = safe_threads;
-    ctx_params.embeddings = false;
-    ctx_params.cb_eval = eval_callback;
-    ctx_params.cb_eval_user_data = this;
-
-    context_ = llama_init_from_model(model_, ctx_params);
-    if (!context_) {
-        llama_model_free(model_);
-        model_ = nullptr;
-        fail("No se pudo inicializar el contexto (prueba reducir n_ctx a 1024): " + path);
-        return false;
-    }
-    llama_set_n_threads(context_, safe_threads, safe_threads);
-
-    info_.path = path;
-    info_.n_embd = llama_model_n_embd(model_);
-    const llama_vocab* vocab = llama_model_get_vocab(model_);
-    info_.vocab_size = llama_vocab_n_tokens(vocab);
-    info_.n_ctx = static_cast<int>(llama_n_ctx(context_));
-    ctx_max_ = static_cast<uint64_t>(info_.n_ctx);
-
-    llama_sampler_chain_params smpl_params = llama_sampler_chain_default_params();
-    sampler_ = llama_sampler_chain_init(smpl_params);
-    llama_sampler_chain_add(sampler_, llama_sampler_init_greedy());
-
-    return true;
 }
 
 void LLamaEngine::unloadModel() {
@@ -198,16 +269,28 @@ bool LLamaEngine::isCartridgeCompatible() const {
 }
 
 bool eval_callback(ggml_tensor* tensor, bool ask, void* user_data) {
-    if (ask || !tensor || !user_data || !tensor->data) return true;
-
+    if (!tensor || !user_data) return true;
     LLamaEngine* engine = static_cast<LLamaEngine*>(user_data);
+
+    // When ask == true, tell ggml we ONLY want to observe the final normalized tensor
+    // (and only when a compatible cartridge is active). Returning false skips callback
+    // overhead for all other intermediate tensors without cancelling graph compute.
+    if (ask) {
+        if (!engine->isCartridgeEnabled() || !engine->isCartridgeCompatible()) {
+            return false;
+        }
+        const char* name = tensor->name;
+        if (!name) return false;
+        return std::strcmp(name, "result_norm") == 0 ||
+               std::strcmp(name, "output_norm") == 0;
+    }
+
+    if (!tensor->data) return true;
     if (!engine->isCartridgeEnabled() || !engine->isCartridgeCompatible()) return true;
 
     const char* name = tensor->name;
     if (!name) return true;
 
-    // CRITICAL FIX: Only inject on the final normalized hidden state right before lm_head,
-    // NEVER on intermediate blk.* tensors (which previously corrupted every Transformer layer).
     const bool is_final_norm =
         std::strcmp(name, "result_norm") == 0 ||
         std::strcmp(name, "output_norm") == 0;
@@ -225,8 +308,13 @@ void LLamaEngine::applyResidualToTensor(ggml_tensor* tensor) {
     int64_t ne1 = tensor->ne[1];
     if (ne0 != info_.n_embd || ne1 <= 0) return;
 
-    float* values = reinterpret_cast<float*>(tensor->data);
-    float* last = values + (ne1 - 1) * ne0;
+    // Verify contiguous row stride before writing
+    if (tensor->nb[0] != sizeof(float)) return;
+
+    float* base_ptr = reinterpret_cast<float*>(tensor->data);
+    float* last = reinterpret_cast<float*>(
+        reinterpret_cast<char*>(base_ptr) + static_cast<size_t>(ne1 - 1) * tensor->nb[1]
+    );
 
     std::vector<float> residual(info_.n_embd, 0.0f);
     double sim = 0.0, gate = 0.0;
@@ -242,7 +330,6 @@ void LLamaEngine::applyResidualToTensor(ggml_tensor* tensor) {
 std::string LLamaEngine::formatPromptWithTemplate(const std::string& userPrompt) const {
     if (!model_) return userPrompt;
 
-    // If caller already provided an explicit chat-formatted prompt, pass it through unchanged
     if (userPrompt.find("<|im_start|>") != std::string::npos ||
         userPrompt.find("<|start_header_id|>") != std::string::npos) {
         return userPrompt;
@@ -266,7 +353,6 @@ std::string LLamaEngine::formatPromptWithTemplate(const std::string& userPrompt)
         }
     }
 
-    // Fallback ChatML template (works cleanly for Qwen2.5 & SmolLM2)
     return "<|im_start|>system\nEres un asistente útil y conciso.<|im_end|>\n"
            "<|im_start|>user\n" + userPrompt + "<|im_end|>\n"
            "<|im_start|>assistant\n";
@@ -280,131 +366,145 @@ bool LLamaEngine::generateStream(const std::string& prompt,
     stop_requested_.store(false);
     last_error_.clear();
 
-    if (!model_ || !context_) {
-        event_callback("ERROR: No hay ningún modelo GGUF cargado");
-        fail("No hay ningún modelo GGUF cargado");
-        return false;
-    }
-
-    if (cartridge_enabled_ && reader_.is_open() && !reader_.compatible(info_.n_embd)) {
-        event_callback("WARN: Cartucho (d=" + std::to_string(reader_.hidden_size()) +
-                       ") incompatible con modelo (d=" + std::to_string(info_.n_embd) + "); usando solo el modelo base");
-    }
-
-    const int safe_threads = std::max(1, params.n_threads);
-    llama_set_n_threads(context_, safe_threads, safe_threads);
-    llama_kv_cache_clear(context_);
-
-    const std::string effective_prompt = params.apply_chat_template
-        ? formatPromptWithTemplate(prompt)
-        : prompt;
-
-    const llama_vocab* vocab = llama_model_get_vocab(model_);
-    int32_t est = static_cast<int32_t>(effective_prompt.size()) + 64;
-    std::vector<llama_token> prompt_tokens(est);
-    int n = llama_tokenize(vocab, effective_prompt.c_str(), static_cast<int32_t>(effective_prompt.size()),
-                           prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), true, true);
-    if (n < 0) {
-        prompt_tokens.resize(static_cast<size_t>(-n) + 8);
-        n = llama_tokenize(vocab, effective_prompt.c_str(), static_cast<int32_t>(effective_prompt.size()),
-                           prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), true, true);
-    }
-    if (n <= 0) {
-        event_callback("ERROR: Falló la tokenización del prompt");
-        fail("Falló la tokenización del prompt");
-        return false;
-    }
-    prompt_tokens.resize(static_cast<size_t>(n));
-
-    const int n_ctx = static_cast<int>(llama_n_ctx(context_));
-    if (static_cast<int>(prompt_tokens.size()) >= n_ctx - 8) {
-        size_t keep = static_cast<size_t>(std::max(16, n_ctx - 64));
-        prompt_tokens.erase(prompt_tokens.begin(), prompt_tokens.end() - keep);
-    }
-
-    current_ids_.assign(prompt_tokens.begin(), prompt_tokens.end());
-
-    // Decode prompt in safe n_batch chunks
-    const int chunk_size = 256;
-    for (size_t offset = 0; offset < prompt_tokens.size(); offset += chunk_size) {
-        if (stop_requested_.load()) {
-            event_callback("STOPPED");
-            return true;
-        }
-        int cur_n = static_cast<int>(std::min(static_cast<size_t>(chunk_size), prompt_tokens.size() - offset));
-        llama_batch batch = llama_batch_get_one(prompt_tokens.data() + offset, cur_n);
-        if (llama_decode(context_, batch) != 0) {
-            event_callback("ERROR: Falló llama_decode durante el prefill del prompt");
-            fail("Falló llama_decode durante el prefill del prompt");
+    try {
+        if (!model_ || !context_) {
+            event_callback("ERROR: No hay ningún modelo GGUF cargado");
+            fail("No hay ningún modelo GGUF cargado");
             return false;
         }
-    }
 
-    llama_sampler_chain_params smpl_params = llama_sampler_chain_default_params();
-    llama_sampler* smpl = llama_sampler_chain_init(smpl_params);
-    if (!smpl) {
-        event_callback("ERROR: No se pudo crear el sampler");
-        fail("No se pudo crear el sampler");
-        return false;
-    }
-    if (params.temperature <= 0.01f) {
-        llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
-    } else {
-        llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
-        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.92f, 1));
-        llama_sampler_chain_add(smpl, llama_sampler_init_temp(params.temperature));
-        llama_sampler_chain_add(smpl, llama_sampler_init_dist(params.seed));
-    }
+        if (cartridge_enabled_ && reader_.is_open() && !reader_.compatible(info_.n_embd)) {
+            event_callback("WARN: Cartucho incompatible con modelo; usando modelo base");
+        }
 
-    auto started = std::chrono::steady_clock::now();
-    int generated = 0;
-    const int max_gen = std::min(params.max_tokens, std::max(1, n_ctx - static_cast<int>(prompt_tokens.size()) - 2));
-    std::string utf8_pending;
+        const int safe_threads = std::max(1, std::min(params.n_threads, 8));
+        llama_set_n_threads(context_, safe_threads, safe_threads);
+        llama_kv_cache_clear(context_);
 
-    while (generated < max_gen) {
-        if (stop_requested_.load()) break;
+        const std::string effective_prompt = params.apply_chat_template
+            ? formatPromptWithTemplate(prompt)
+            : prompt;
 
-        llama_token token = llama_sampler_sample(smpl, context_, -1);
-        llama_sampler_accept(smpl, token);
+        const llama_vocab* vocab = llama_model_get_vocab(model_);
+        if (!vocab) {
+            event_callback("ERROR: Vocabulario del modelo no disponible");
+            fail("Vocabulario del modelo no disponible");
+            return false;
+        }
 
-        if (llama_vocab_is_eog(vocab, token)) break;
+        int32_t est = static_cast<int32_t>(effective_prompt.size()) + 64;
+        std::vector<llama_token> prompt_tokens(est);
+        int n = llama_tokenize(vocab, effective_prompt.c_str(), static_cast<int32_t>(effective_prompt.size()),
+                               prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), true, true);
+        if (n < 0) {
+            prompt_tokens.resize(static_cast<size_t>(-n) + 8);
+            n = llama_tokenize(vocab, effective_prompt.c_str(), static_cast<int32_t>(effective_prompt.size()),
+                               prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), true, true);
+        }
+        if (n <= 0) {
+            event_callback("ERROR: Falló la tokenización del prompt");
+            fail("Falló la tokenización del prompt");
+            return false;
+        }
+        prompt_tokens.resize(static_cast<size_t>(n));
 
-        char piece[256];
-        int piece_n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
-        if (piece_n > 0) {
-            utf8_pending.append(piece, static_cast<size_t>(piece_n));
-            size_t valid_len = utf8_complete_prefix_len(utf8_pending);
-            if (valid_len > 0) {
-                std::string ready = sanitize_utf8(utf8_pending.substr(0, valid_len));
-                utf8_pending.erase(0, valid_len);
-                if (!ready.empty()) {
-                    token_callback(ready);
-                }
+        const int n_ctx = static_cast<int>(llama_n_ctx(context_));
+        if (static_cast<int>(prompt_tokens.size()) >= n_ctx - 8) {
+            size_t keep = static_cast<size_t>(std::max(16, n_ctx - 64));
+            prompt_tokens.erase(prompt_tokens.begin(), prompt_tokens.end() - keep);
+        }
+
+        current_ids_.assign(prompt_tokens.begin(), prompt_tokens.end());
+
+        const int chunk_size = 128;
+        for (size_t offset = 0; offset < prompt_tokens.size(); offset += chunk_size) {
+            if (stop_requested_.load()) {
+                event_callback("STOPPED");
+                return true;
+            }
+            int cur_n = static_cast<int>(std::min(static_cast<size_t>(chunk_size), prompt_tokens.size() - offset));
+            llama_batch batch = llama_batch_get_one(prompt_tokens.data() + offset, cur_n);
+            if (llama_decode(context_, batch) != 0) {
+                event_callback("ERROR: Falló llama_decode durante el prefill del prompt");
+                fail("Falló llama_decode durante el prefill del prompt");
+                return false;
             }
         }
 
-        current_ids_.push_back(static_cast<int>(token));
-        llama_batch next = llama_batch_get_one(&token, 1);
-        if (llama_decode(context_, next) != 0) break;
-        ++generated;
+        llama_sampler_chain_params smpl_params = llama_sampler_chain_default_params();
+        llama_sampler* smpl = llama_sampler_chain_init(smpl_params);
+        if (!smpl) {
+            event_callback("ERROR: No se pudo crear el sampler");
+            fail("No se pudo crear el sampler");
+            return false;
+        }
+        if (params.temperature <= 0.01f) {
+            llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+        } else {
+            llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
+            llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.92f, 1));
+            llama_sampler_chain_add(smpl, llama_sampler_init_temp(params.temperature));
+            llama_sampler_chain_add(smpl, llama_sampler_init_dist(params.seed));
+        }
+
+        auto started = std::chrono::steady_clock::now();
+        int generated = 0;
+        const int max_gen = std::min(params.max_tokens, std::max(1, n_ctx - static_cast<int>(prompt_tokens.size()) - 2));
+        std::string utf8_pending;
+
+        while (generated < max_gen) {
+            if (stop_requested_.load()) break;
+
+            llama_token token = llama_sampler_sample(smpl, context_, -1);
+            llama_sampler_accept(smpl, token);
+
+            if (llama_vocab_is_eog(vocab, token)) break;
+
+            char piece[256];
+            int piece_n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+            if (piece_n > 0) {
+                utf8_pending.append(piece, static_cast<size_t>(piece_n));
+                size_t valid_len = utf8_complete_prefix_len(utf8_pending);
+                if (valid_len > 0) {
+                    std::string ready = sanitize_utf8(utf8_pending.substr(0, valid_len));
+                    utf8_pending.erase(0, valid_len);
+                    if (!ready.empty()) {
+                        token_callback(ready);
+                    }
+                }
+            }
+
+            current_ids_.push_back(static_cast<int>(token));
+            llama_batch next = llama_batch_get_one(&token, 1);
+            if (llama_decode(context_, next) != 0) break;
+            ++generated;
+        }
+
+        if (!utf8_pending.empty()) {
+            std::string tail = sanitize_utf8(utf8_pending);
+            if (!tail.empty()) token_callback(tail);
+        }
+
+        llama_sampler_free(smpl);
+
+        auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        prompt_tokens_ = prompt_tokens.size();
+        generated_tokens_ = static_cast<uint64_t>(generated);
+        ctx_used_ = prompt_tokens_ + generated_tokens_;
+        ctx_max_ = static_cast<uint64_t>(n_ctx);
+        tokens_per_sec_ = (elapsed > 1e-6) ? (static_cast<double>(generated) / elapsed) : 0.0;
+        event_callback("TOKS_PER_SECOND=" + std::to_string(tokens_per_sec_));
+
+        return true;
+    } catch (const std::exception& e) {
+        fail(std::string("Excepción C++ generando respuesta: ") + e.what());
+        event_callback("ERROR: " + last_error_);
+        return false;
+    } catch (...) {
+        fail("Error nativo desconocido generando respuesta");
+        event_callback("ERROR: " + last_error_);
+        return false;
     }
-
-    if (!utf8_pending.empty()) {
-        std::string tail = sanitize_utf8(utf8_pending);
-        if (!tail.empty()) token_callback(tail);
-    }
-
-    llama_sampler_free(smpl);
-
-    auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    prompt_tokens_ = prompt_tokens.size();
-    generated_tokens_ = static_cast<uint64_t>(generated);
-    ctx_used_ = prompt_tokens_ + generated_tokens_;
-    ctx_max_ = static_cast<uint64_t>(n_ctx);
-    tokens_per_sec_ = (elapsed > 1e-6) ? (static_cast<double>(generated) / elapsed) : 0.0;
-    event_callback("TOKS_PER_SECOND=" + std::to_string(tokens_per_sec_));
-
-    return true;
 }
 
 bool LLamaEngine::buildCartridge(const std::string& text, const std::string& output_dir,
@@ -417,15 +517,15 @@ bool LLamaEngine::buildCartridge(const std::string& text, const std::string& out
 
     mkdir(output_dir.c_str(), 0755);
 
-    // Create a dedicated embeddings-enabled context so llama_get_embeddings_ith NEVER returns nullptr
     llama_context_params emb_params = llama_context_default_params();
     emb_params.n_ctx = 512;
-    emb_params.n_batch = 512;
-    emb_params.n_ubatch = 512;
+    emb_params.n_batch = 256;
+    emb_params.n_ubatch = 256;
     emb_params.n_threads = 4;
     emb_params.n_threads_batch = 4;
     emb_params.embeddings = true;
     emb_params.pooling_type = LLAMA_POOLING_TYPE_NONE;
+    emb_params.no_perf = true;
 
     llama_context* emb_ctx = llama_init_from_model(model_, emb_params);
     if (!emb_ctx) {

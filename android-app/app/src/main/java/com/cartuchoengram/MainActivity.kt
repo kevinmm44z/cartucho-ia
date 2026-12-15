@@ -194,9 +194,11 @@ fun CartuchoEngramApp() {
 
     suspend fun activateModel(path: String, displayName: String, settings: EngineSettings = engineSettings): Boolean {
         isLoadingModel = true
+        firstRun.setPendingModelLoad(path)
         val res = withContext(Dispatchers.IO) {
             EngramNative.loadModelSafe(path, settings.nThreads, settings.nCtx)
         }
+        firstRun.clearPendingModelLoad()
         isLoadingModel = false
         if (res.success) {
             modelPath = path
@@ -204,11 +206,12 @@ fun CartuchoEngramApp() {
             firstRun.saveLastModelPath(path)
             refreshNativeState()
             refreshCatalogs()
-            snackbarHostState.showSnackbar("Modelo activo: $displayName (d=${modelInfo.nEmbd})")
+            snackbarHostState.showSnackbar("Modelo listo para inferir: $displayName (d=${modelInfo.nEmbd}, ctx=${modelInfo.ctxSize})")
             return true
         } else {
             refreshNativeState()
-            snackbarHostState.showSnackbar("Error cargando modelo: ${res.message}")
+            refreshCatalogs()
+            snackbarHostState.showSnackbar("No se pudo cargar $displayName: ${res.message}")
             return false
         }
     }
@@ -238,8 +241,9 @@ fun CartuchoEngramApp() {
         }
     }
 
-    // Startup initialization: install built-in Kyberos cartridge + auto-load last model & cartridge
+    // Startup initialization: install built-in Kyberos cartridge + safe auto-load last model & cartridge
     LaunchedEffect(Unit) {
+        var crashedModelName: String? = null
         withContext(Dispatchers.IO) {
             val installed = installer.installIfNeeded()
             val availableCartridges = CartridgeCatalog.listCartridges(context)
@@ -258,24 +262,36 @@ fun CartuchoEngramApp() {
                 }
             }
 
-            val models = downloadManager.listLocalModels()
-            val savedModel = firstRun.lastModelPath()?.let { p -> models.find { it.path == p && it.isValidGguf } }
-            val chosenModel = savedModel ?: models.firstOrNull { it.isValidGguf }
-            if (chosenModel != null) {
-                withContext(Dispatchers.Main) { isLoadingModel = true }
-                val res = EngramNative.loadModelSafe(chosenModel.path, engineSettings.nThreads, engineSettings.nCtx)
-                withContext(Dispatchers.Main) {
-                    isLoadingModel = false
-                    if (res.success) {
-                        modelPath = chosenModel.path
-                        modelName = chosenModel.name
-                        firstRun.saveLastModelPath(chosenModel.path)
+            val pendingCrash = firstRun.pendingModelLoad()
+            if (pendingCrash != null) {
+                firstRun.clearPendingModelLoad()
+                firstRun.clearLastModelPath()
+                crashedModelName = File(pendingCrash).nameWithoutExtension
+            } else {
+                val models = downloadManager.listLocalModels()
+                val savedModel = firstRun.lastModelPath()?.let { p -> models.find { it.path == p && it.isValidGguf } }
+                val chosenModel = savedModel ?: models.firstOrNull { it.isValidGguf }
+                if (chosenModel != null) {
+                    withContext(Dispatchers.Main) { isLoadingModel = true }
+                    firstRun.setPendingModelLoad(chosenModel.path)
+                    val res = EngramNative.loadModelSafe(chosenModel.path, engineSettings.nThreads, engineSettings.nCtx)
+                    firstRun.clearPendingModelLoad()
+                    withContext(Dispatchers.Main) {
+                        isLoadingModel = false
+                        if (res.success) {
+                            modelPath = chosenModel.path
+                            modelName = chosenModel.name
+                            firstRun.saveLastModelPath(chosenModel.path)
+                        }
                     }
                 }
             }
         }
         refreshNativeState()
         refreshCatalogs()
+        if (crashedModelName != null) {
+            snackbarHostState.showSnackbar("La carga anterior de $crashedModelName falló (posible falta de RAM). Elige otro modelo o reduce n_ctx a 512 en Ajustes.")
+        }
     }
 
     // Shared GGUF file picker accessible from Chat, Model Sheet, and Library

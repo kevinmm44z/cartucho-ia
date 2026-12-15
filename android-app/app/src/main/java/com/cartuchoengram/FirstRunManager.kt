@@ -21,6 +21,14 @@ class FirstRunManager(private val context: Context) {
         prefs.edit().remove("last_model_path").apply()
     }
 
+    fun setPendingModelLoad(path: String) {
+        prefs.edit().putString("pending_model_load", path).commit()
+    }
+    fun pendingModelLoad(): String? = prefs.getString("pending_model_load", null)
+    fun clearPendingModelLoad() {
+        prefs.edit().remove("pending_model_load").commit()
+    }
+
     fun lastCartridgePath(): String? = prefs.getString("last_cartridge_path", null)
     fun saveLastCartridgePath(path: String) {
         prefs.edit().putString("last_cartridge_path", path).apply()

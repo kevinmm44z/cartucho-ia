@@ -4,11 +4,11 @@ import com.cartuchoengram.nativebridge.EngramNative
 
 /**
  * Runtime parameters sent to llama.cpp.
- * - [nCtx] is applied when the model is loaded (changing it requires reloading).
+ * - [nCtx] defaults to 1024 for reliable mobile RAM usage (changing it reloads the model).
  * - [temperature], [maxTokens] and [nThreads] are applied on every generation.
  */
 data class EngineSettings(
-    val nCtx: Int = 2048,
+    val nCtx: Int = 1024,
     val temperature: Float = 0.7f,
     val maxTokens: Int = 256,
     val nThreads: Int = defaultThreads(),
