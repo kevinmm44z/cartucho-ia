@@ -25,4 +25,4 @@ dependencies = [
 tf-engram = "src.cli:main"
 
 [tool.setuptools]
-packages = ["src"]
+packages = ["src", "cartucho"]

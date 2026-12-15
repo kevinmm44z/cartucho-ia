@@ -15,18 +15,18 @@
 **Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.6.0/app-debug.apk>
 
 - Release: [Cartucho IA v0.6.0 (Android APK)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v0.6.0)
-- Tamaño: ~76 MB (APK debug, incluye `llama.cpp` b4500 y el cartucho Kyberos precargado).
-- Requisitos: Android 10 o superior (API 29+) en un dispositivo `arm64-v8a`.
+- Tamaño: ~85 MB (APK debug, incluye `llama.cpp v1.1.1` con soporte Qwen3.5 y el cartucho Kyberos precargado).
+- Requisitos: Android 10 o superior (API 29+, `arm64-v8a`), compatible con Android 15/16 (edge-to-edge + páginas de 16 KB).
 - El APK está firmado con la clave de depuración, por eso Android pedirá permiso para instalar apps desconocidas.
 
 ## 🧪 Cómo probar la app en 3 pasos
 
 1. **Descargar e instalar.** Abre el enlace anterior desde el teléfono, descarga `app-debug.apk` e instálalo. Si Android lo pide, acepta **"Instalar apps desconocidas"** para tu navegador o gestor de archivos.
-2. **Descargar un modelo.** Abre la pestaña **Biblioteca** y toca **Descargar** en **Qwen2.5-0.5B-Instruct (~400 MB)**. Al terminar la descarga se importa y se carga solo; el botón pasa a **Activo**. Conviene usar Wi-Fi.
-3. **Chatear con el cartucho.** Ve a **Chat**, donde ya está precargado el cartucho **Kyberos Manual** (*Núcleo Kyberos MK-IV*):
-   - Toca uno de los **chips rápidos** (por ejemplo, *¿Cuál es el consumo nominal del Núcleo Kyberos MK-IV?*) y envía el mensaje. Los chips aparecen cuando el campo de texto está vacío.
-   - Activa y desactiva el **switch del cartucho (ON / OFF)**, arriba a la derecha, y repite la misma pregunta para comparar las respuestas con y sin memoria.
-   - Toca la **barra superior del monitor** (`⚡ … tok/s · ctx · hits Flash · g_t`) para expandir el **Monitor de tokens**: velocidad (`tok/s`), contexto usado (`ctx`), aciertos de memoria (`hits Flash`) y apertura de la compuerta (`g_t`).
+2. **Descargar o importar un modelo.** En la intro verás la explicación de **Kyberos Manual**; luego abre **Biblioteca** y descarga **Qwen3.5-0.8B (Razonamiento, ~508 MB)** (recomendado por estabilidad y soporte `<think>`) o **Qwen2.5-0.5B-Instruct (~469 MB, `d=896`)** si quieres probar inyección residual directa con **Kyberos Manual** (`d=896`). También puedes importar cualquier `.gguf` local.
+3. **Chatear con control de razonamiento y cartucho.** Ve a **Chat**:
+   - La casilla de razonamiento inicia en **`No razonar`** por defecto para respuestas directas; actívala si quieres ver el bloque desplegable **`Razonamiento en tiempo real`** (`<think>`) mientras genera.
+   - Activa y desactiva el **switch del cartucho (ON / OFF)** arriba a la derecha y usa los **chips rápidos** sobre el *Núcleo Kyberos MK-IV*.
+   - Toca la **barra superior del monitor** (`⚡ …`) para ver compatibilidad, `tok/s`, contexto usado (`ctx`), aciertos (`hits`) y apertura de la compuerta (`g_t`).
 
 > **Extra: pestaña Forja.** Desde **Forja** puedes compilar tus propios cartuchos `.engram` directamente en el teléfono a partir de archivos `.txt`, `.md` o `.pdf`.
 
@@ -84,7 +84,7 @@ Ventajas demostradas en el proyecto:
 - 0 tokens extra de texto documental dentro del prompt.
 - Actualización mediante recompilación del documento.
 - Memoria portátil basada en SQLite y vectores `float16` planos.
-- Compatible con una arquitectura futura Android/Kotlin/C++ mediante `mmap`.
+- Compatible con ejecución nativa Android/Kotlin/C++ mediante `mmap` (implementado en `android-app/`, APK `v0.6.0`).
 
 Es importante señalar el límite: este sistema funciona como una memoria especializada lateral. No sustituye el razonamiento complejo aprendido por fine-tuning ni garantiza respuestas correctas si no existe un residuo relevante o si la compuerta decide que el contexto no coincide.
 
@@ -502,10 +502,68 @@ tf-engram chat --cartridge ./data/manual.engram
 ### Ejecutar toda la suite
 
 ```bash
-pytest -q
+PYTHONPATH=. pytest -v
 ```
 
-Resultado actual conocido: `8 passed`.
+Resultado actual verificado: **`13 passed`** (8 pruebas originales de TF-Engram + 5 pruebas modulares de `cartucho/`).
+
+Para reproducir los benchmarks comparativos (RAG vs. Híbrido, Cross-Model Readers, SSD `float16`/`int8` hasta 10k registros y Memoria Dinámica):
+
+```bash
+PYTHONPATH=. python benchmarks/run_full_benchmarks.py
+```
+
+---
+
+## Arquitectura Modular `cartucho/` (v2.0 — Independiente del Modelo)
+
+Además de conservar intacta la línea experimental original (`src/` + CLI `tf-engram` + app Android `v0.6.0`), el proyecto ahora incluye el paquete modular **`cartucho/`** desacoplado de cualquier LLM específico:
+
+1. **CARTUCHO CORE (`cartucho/core.py`):** API pública (`Cartucho.open`, `add`, `add_many`, `search`, `retrieve`, `update`, `delete`, `save`, `compact`, `verify_integrity`).
+2. **CARTUCHO MEMORY FORMAT (`cartucho/format.py`):** Formato `.engram` v2.0.0 independiente del tokenizer con registros canónicos, procedencia, vigencia temporal, relaciones, checksums SHA-256 y compatibilidad hacia atrás con cartuchos v1 (`detect_engram_version`).
+3. **CARTUCHO READER (`cartucho/readers.py`):** 5 lectores intercambiables vía `CartuchoReader.load(mode=...)`:
+   - `text`: recuperación léxica tradicional.
+   - `semantic`: recuperación semántica densa.
+   - `structured`: triples `(sujeto, predicado, objeto)`, versiones y confianza.
+   - `neural`: lector multi-rama low-rank inspirado en **XMemTransfer** (`AdaptableNeuralReader`), adaptable por modelo destino sin reconstruir el cartucho.
+   - `residual`: pista experimental original (`h'_t = h_t + g_t * alpha * m_t`).
+4. **CARTUCHO STORAGE ENGINE (`cartucho/storage.py`):** Jerarquía **L1 (Pinned) → L2 (LRU acotada) → L3 (SSD `mmap` + SQLite WAL/FTS5)** con escaneo coseno vectorizado por bloques (4,096 filas), escritura por lotes y soporte `float16` / `int8`.
+5. **CARTUCHO EVOLUTION ENGINE (`cartucho/evolution.py`):** Ingesta transaccional incremental, deduplicación, detección y resolución de contradicciones con versionado (`superseded`), borrado lógico e historial de revisiones.
+
+### Ejemplo rápido para desarrolladores
+
+```python
+from cartucho import Cartucho, CartuchoReader
+
+with Cartucho.open("electronics.engram") as memory:
+    res = memory.add(
+        "Un MOSFET es un transistor controlado por voltaje en la compuerta.",
+        subject="MOSFET",
+        predicate="definicion",
+        object_value="transistor controlado por voltaje",
+    )
+    reader = CartuchoReader.load(model="cualquier_modelo", mode="structured")
+    ctx = memory.retrieve("¿Cómo funciona un MOSFET?", reader=reader)
+    print(ctx.context)
+
+    memory.update(res.record.record_id, "Un MOSFET regula corriente entre drenador y fuente via Vgs.")
+    memory.save()
+```
+
+### Benchmarks reproducibles verificados (Apple M1, CPU)
+
+| Experimento (`benchmarks/run_full_benchmarks.py`) | Resultado medido |
+|---|---|
+| **Exp 1 & 4 — Lector Neural Multi-Rama (`d=512, 896, 1024`)** | `0` reconstrucciones del cartucho; `64k–107k` params; MSE reducido en las 3 arquitecturas (`76–854 ms` en CPU) sin *dead-gate*. |
+| **Exp 2 — RAG léxico vs. CARTUCHO Híbrido (505 registros)** | `lexical` Recall@3 = `0.75` (falla multi-salto); `hybrid` Recall@3 = **`1.0`**, MRR = **`0.875`**, P50 = `2.39 ms`, P95 = `2.52 ms`. |
+| **Exp 3 — Escalado SSD (`2k float16` vs `2k int8` vs `10k int8`)** | Ingesta batch hasta **`4,369 reg/s`**; `10k int8` en `22.24 MB`, lookup **P50 = `0.001 ms` / P95 = `0.007 ms`**, búsqueda híbrida `55.89 ms`. |
+| **Exp 5 — Memoria Dinámica (contradicciones + borrado + `compact`)** | **`10/10`** actualizaciones correctas, **`0`** fugas de borrados, **`25/25`** retención de intactos, `7.2 ms`/actualización, `integrity_ok=True`. |
+
+### Estado honesto de implementación
+
+- **Completas:** `Cartucho` Core CRUD, formato `.engram` v2 + compatibilidad v1, 5 lectores intercambiables, Storage jerárquico L1–L3 con `float16`/`int8` y búsqueda vectorizada, Evolution Engine transaccional, 13 tests `pytest` y benchmarks reproducibles.
+- **Experimentales:** `AdaptableNeuralReader` (validado en CPU con objetivos sintéticos de alineación; falta entrenamiento/evaluación end-to-end sobre corpus QA con 3 LLMs abiertos completos), `ExperimentalResidualReader` y prefetching predictivo Markov/grafo.
+- **Pendiente:** índices ANN en disco (`DiskANN`/`IVF-PQ`) para escalar de `10k` a `>1M` de registros manteniendo búsqueda sub-10 ms, y adaptación nativa C++ del formato v2 en Android.
 
 ## Lo que este proyecto sí demuestra
 
@@ -519,9 +577,8 @@ Resultado actual conocido: `8 passed`.
 
 - No sustituye fine-tuning para razonamiento complejo.
 - No garantiza precisión factual en toda pregunta posible.
-- No incluye una aplicación Android completa.
-- No demuestra el rendimiento óptimo con cartuchos reales de varios gigabytes.
-- No demuestra que todos los modelos tengan la misma anisotropía o escala residual.
+- No demuestra aún el rendimiento óptimo con cartuchos reales de cientos de gigabytes en NVMe (actualmente validado hasta 10k registros en CPU/SSD local).
+- La inyección residual directa (`v1`) sigue acoplada a la dimensión oculta del modelo fuente; la portabilidad cross-model completa de `AdaptableNeuralReader` (`v2`) aún requiere validación end-to-end sobre benchmarks QA con múltiples LLMs abiertos completos.
 
 ## Comparación con alternativas
 
@@ -530,15 +587,17 @@ Resultado actual conocido: `8 passed`.
 | Fine-tuning | Sí | No | Alta | Reentrenar/adaptar | Depende del runtime |
 | RAG | No | Sí | Depende del contexto | Actualizar índice | Posible |
 | Ingesta contextual larga | No | Sí, consume contexto | Alta | Cambiar prompt/documento | Posible |
-| **CARTUCHO-ENGRAM** | **No** | **0** | Caché limitada; disco contiene los vectores | Reconstruir el cartucho | Diseñado para SQLite + mmap |
+| **CARTUCHO v1 (TF-Engram)** | **No** | **0** | Caché limitada; disco contiene vectores | Reconstruir el cartucho | SQLite + `mmap` (`android-app/`) |
+| **CARTUCHO v2 (`cartucho/`)** | **No** (lectores opcionales) | **Variable según lector** | Caché L1/L2 acotada + L3 SSD `float16`/`int8` | **Incremental transaccional (`add`/`update`/`delete`/`compact`)** | Formato `.engram` v2 + compatibilidad v1 |
 
 ## Informe técnico y roadmap
 
 📄 [Informe científico completo](docs/TECHNICAL_REPORT.md)
 
-- **v0.2.0 actual:** CLI, ingesta real, SQLite, memmap, compuerta residual.
-- **v0.3.0:** API compatible con OpenAI y hot-swap de cartuchos.
-- **v0.4.0:** Android nativo con Kotlin, JNI/C++, llama.cpp y lectura SQLite/mmap.
+- **v0.2.0 (completado):** CLI `tf-engram`, ingesta real doble pasada, SQLite, `memmap`, compuerta residual.
+- **v0.4.x – v0.6.0 (completado):** App Android nativa (Kotlin/Compose + JNI/C++ + `llama.cpp v1.1.1`), Biblioteca de modelos (Qwen3.5-0.8B, Qwen2.5-0.5B, SmolLM2, Llama-3.2), Forja en dispositivo, modo razonamiento en tiempo real (`No razonar` por defecto) y soporte Android 15/16.
+- **Arquitectura modular `cartucho/` v2.0 (completado en Python):** Núcleo independiente del modelo, formato v2 (`float16`/`int8` + SHA-256), 5 lectores intercambiables (`text`, `semantic`, `structured`, `neural` multi-rama, `residual`), Storage jerárquico L1–L3 vectorizado y Evolution Engine transaccional (`13 passed`).
+- **Próximo (v0.7+):** Índices ANN en disco (`DiskANN`/`IVF-PQ`) para escala de 100k–1M+ registros, evaluación QA con 3 LLMs abiertos y lector v2 en C++ nativo para Android.
 
 ## Limitaciones científicas
 

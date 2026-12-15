@@ -123,10 +123,11 @@ class TrainFreeDocumentIngestor:
         import time
 
         started = time.perf_counter()
+        doc_list = list(documents)
         total_candidates = 0
         selected = 0
 
-        for path in documents:
+        for path in doc_list:
             text = clean_text(read_document(path))
             chunks = chunk_text(text, self.tokenizer)
 
@@ -155,9 +156,11 @@ class TrainFreeDocumentIngestor:
                 total_candidates += max(0, len(chunk_ids) - 3)
 
                 for pos in range(3, len(chunk_ids)):
-                    if pos - 1 >= losses.numel():
+                    # Use next-token surprise losses[pos] when available; fall back to losses[pos - 1] on the last token
+                    loss_idx = pos if pos < losses.numel() else pos - 1
+                    if loss_idx < 0 or loss_idx >= losses.numel():
                         continue
-                    if float(losses[pos - 1].item()) < 1.0:
+                    if float(losses[loss_idx].item()) < 1.0:
                         continue
 
                     h_ctx_pos = h_ctx[pos].float()
@@ -178,7 +181,4 @@ class TrainFreeDocumentIngestor:
         self.cartridge.flush_memmaps()
         elapsed = time.perf_counter() - started
         print(f"Tiempo de ingesta doble pasada={elapsed:.3f} s")
-        return total_candidates, selected, len(list(documents))
-
-        self.cartridge.flush_memmaps()
-        return total_candidates, selected, len(list(documents))
+        return total_candidates, selected, len(doc_list)

@@ -79,8 +79,10 @@ def generate(model, tokenizer, device, prompt):
 
 
 def chat_command(args):
-    model, tokenizer, device = load_model("Qwen/Qwen2.5-0.5B")
     cartridge = PortableEngramCartridge(args.cartridge, mode="r")
+    manifest = cartridge.read_manifest() if cartridge.manifest_path.exists() else {}
+    model_id = manifest.get("model_id", "Qwen/Qwen2.5-0.5B")
+    model, tokenizer, device = load_model(model_id)
     hook = GatedSSDEngramHook(model, cartridge, tau=0.85, smoothness=12.0, alpha=1.0)
 
     print("TF-Engram chat. Empty line exits.")

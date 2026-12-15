@@ -44,6 +44,7 @@ class PortableEngramCartridge:
         self.prefetch_submitted = 0
         self._cache = OrderedDict()
         self._cache_lock = threading.Lock()
+        self._db_lock = threading.RLock()
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="portable-prefetch")
 
         self._sqlite = sqlite3.connect(str(self.index_path), check_same_thread=False, timeout=30)
@@ -126,7 +127,7 @@ class PortableEngramCartridge:
             f.write(k_bytes)
 
         prefix = self.prefix_bytes(token_ids, self.window_size)
-        with self._sqlite:
+        with self._db_lock, self._sqlite:
             self._sqlite.execute(
                 "INSERT OR REPLACE INTO engram_index(prefix, row_id) VALUES (?, ?)",
                 (sqlite3.Binary(prefix), row_id),
@@ -146,7 +147,7 @@ class PortableEngramCartridge:
             raise ValueError("At least one prefix is required")
 
         row_id = self._put_one_gated_row(m_t, k_t)
-        with self._sqlite:
+        with self._db_lock, self._sqlite:
             for prefix_ids in prefixes:
                 prefix = self.prefix_bytes(prefix_ids, self.window_size)
                 self._sqlite.execute(
@@ -207,11 +208,12 @@ class PortableEngramCartridge:
                 return cached
             self.cache_misses += 1
 
-        cursor = self._sqlite.execute(
-            "SELECT row_id FROM engram_index WHERE prefix = ?",
-            (sqlite3.Binary(prefix),),
-        )
-        result = cursor.fetchone()
+        with self._db_lock:
+            cursor = self._sqlite.execute(
+                "SELECT row_id FROM engram_index WHERE prefix = ?",
+                (sqlite3.Binary(prefix),),
+            )
+            result = cursor.fetchone()
         if result is None:
             return None
 
