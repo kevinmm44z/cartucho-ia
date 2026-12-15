@@ -163,6 +163,7 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
             ctx_params.n_threads = safe_threads;
             ctx_params.n_threads_batch = safe_threads;
             ctx_params.embeddings = false;
+            ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
             ctx_params.no_perf = true;
             ctx_params.cb_eval = eval_callback;
             ctx_params.cb_eval_user_data = this;
@@ -241,17 +242,19 @@ void LLamaEngine::unloadModel() {
 
 bool LLamaEngine::loadCartridge(const std::string& dir) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return reader_.open(dir);
+    bool ok = reader_.open(dir);
+    cartridge_open_.store(ok);
+    return ok;
 }
 
 void LLamaEngine::unloadCartridge() {
     std::lock_guard<std::mutex> lock(mutex_);
     reader_.close();
+    cartridge_open_.store(false);
 }
 
 void LLamaEngine::setCartridgeEnabled(bool enabled) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    cartridge_enabled_ = enabled;
+    cartridge_enabled_.store(enabled);
 }
 
 void LLamaEngine::requestStop() {
@@ -259,11 +262,11 @@ void LLamaEngine::requestStop() {
 }
 
 bool LLamaEngine::isCartridgeEnabled() const {
-    return cartridge_enabled_;
+    return cartridge_enabled_.load();
 }
 
 bool LLamaEngine::isCartridgeCompatible() const {
-    return reader_.is_open() && info_.n_embd > 0 && reader_.compatible(info_.n_embd);
+    return cartridge_open_.load() && info_.n_embd > 0 && reader_.compatible(info_.n_embd);
 }
 
 bool eval_callback(ggml_tensor* tensor, bool ask, void* user_data) {

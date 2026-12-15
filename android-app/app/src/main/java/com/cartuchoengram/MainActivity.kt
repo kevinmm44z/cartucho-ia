@@ -182,16 +182,26 @@ fun CartuchoEngramApp() {
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    fun refreshCatalogs() {
-        localModels = downloadManager.listLocalModels()
-        localCartridges = CartridgeCatalog.listCartridges(context)
-        isKyberosDismissed = installer.isKyberosDismissed()
+    suspend fun refreshCatalogsAsync() {
+        val (models, cartridges, dismissed) = withContext(Dispatchers.IO) {
+            Triple(
+                downloadManager.listLocalModels(),
+                CartridgeCatalog.listCartridges(context),
+                installer.isKyberosDismissed(),
+            )
+        }
+        localModels = models
+        localCartridges = cartridges
+        isKyberosDismissed = dismissed
         downloadManager.markActiveModel(modelPath)
     }
 
-    fun refreshNativeState() {
-        modelInfo = EngramNative.getModelInfoSafe()
-        telemetry = EngramNative.getTelemetrySafe()
+    suspend fun refreshNativeStateAsync() {
+        val (info, tel) = withContext(Dispatchers.IO) {
+            EngramNative.getModelInfoSafe() to EngramNative.getTelemetrySafe()
+        }
+        modelInfo = info
+        telemetry = tel
     }
 
     suspend fun showNotice(msg: String) {
@@ -203,25 +213,31 @@ fun CartuchoEngramApp() {
         if (isLoadingModel) return false
         loadingLabel = "Cargando $displayName..."
         isLoadingModel = true
-        firstRun.setPendingModelLoad(path)
-        val res = withContext(Dispatchers.IO) {
-            EngramNative.loadModelSafe(path, settings.nThreads, settings.nCtx)
-        }
-        firstRun.clearPendingModelLoad()
-        isLoadingModel = false
-        if (res.success) {
-            modelPath = path
-            modelName = displayName
-            firstRun.saveLastModelPath(path)
-            refreshNativeState()
-            refreshCatalogs()
-            showNotice("Modelo listo: $displayName (d=${modelInfo.nEmbd}, ctx=${modelInfo.ctxSize})")
-            return true
-        } else {
-            refreshNativeState()
-            refreshCatalogs()
-            showNotice("No se pudo cargar $displayName: ${res.message}")
-            return false
+        return try {
+            val res = withContext(Dispatchers.IO) {
+                firstRun.setPendingModelLoad(path)
+                try {
+                    EngramNative.loadModelSafe(path, settings.nThreads, settings.nCtx)
+                } finally {
+                    firstRun.clearPendingModelLoad()
+                }
+            }
+            if (res.success) {
+                modelPath = path
+                modelName = displayName
+                withContext(Dispatchers.IO) { firstRun.saveLastModelPath(path) }
+                refreshNativeStateAsync()
+                refreshCatalogsAsync()
+                showNotice("Modelo listo: $displayName (d=${modelInfo.nEmbd}, ctx=${modelInfo.ctxSize})")
+                true
+            } else {
+                refreshNativeStateAsync()
+                refreshCatalogsAsync()
+                showNotice("No se pudo cargar $displayName: ${res.message}")
+                false
+            }
+        } finally {
+            isLoadingModel = false
         }
     }
 
@@ -234,9 +250,9 @@ fun CartuchoEngramApp() {
         if (ok) {
             cartridgePath = dirPath
             cartridgeName = displayName
-            firstRun.saveLastCartridgePath(dirPath)
-            refreshNativeState()
-            refreshCatalogs()
+            withContext(Dispatchers.IO) { firstRun.saveLastCartridgePath(dirPath) }
+            refreshNativeStateAsync()
+            refreshCatalogsAsync()
             val compatNote = if (modelInfo.loaded && !telemetry.cartridgeCompatible) {
                 " (incompatible con modelo d=${modelInfo.nEmbd})"
             } else {
@@ -296,10 +312,10 @@ fun CartuchoEngramApp() {
                 }
             }
         }
-        refreshNativeState()
-        refreshCatalogs()
+        refreshNativeStateAsync()
+        refreshCatalogsAsync()
         if (crashedModelName != null) {
-            snackbarHostState.showSnackbar("La carga anterior de $crashedModelName falló (posible falta de RAM). Elige otro modelo o reduce n_ctx a 512 en Ajustes.")
+            showNotice("La carga anterior de $crashedModelName falló (posible falta de RAM). Prueba n_ctx=512 en Ajustes.")
         }
     }
 
@@ -354,18 +370,18 @@ fun CartuchoEngramApp() {
                         scope.launch {
                             isOpeningChat = true
                             loadingLabel = "Abriendo chat y cargando $name..."
-                            activateModel(path, name)
-                            screen = "main"
-                            isOpeningChat = false
+                            try {
+                                activateModel(path, name)
+                                screen = "main"
+                            } finally {
+                                isOpeningChat = false
+                            }
                         }
                     }
                 },
                 onSkip = {
                     if (!isOpeningChat) {
-                        isOpeningChat = true
-                        loadingLabel = "Abriendo chat..."
                         screen = "main"
-                        isOpeningChat = false
                     }
                 },
             )
@@ -396,11 +412,13 @@ fun CartuchoEngramApp() {
                                     scope.launch { drawerState.close() }
                                 },
                                 onDeleteChat = { id ->
-                                    history.deleteChat(id)
-                                    chatHistoryList = history.listChats()
-                                    if (id == activeChatId) {
-                                        activeChatId = history.newChatId()
-                                        chatMessages.clear()
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { history.deleteChat(id) }
+                                        chatHistoryList = withContext(Dispatchers.IO) { history.listChats() }
+                                        if (id == activeChatId) {
+                                            activeChatId = history.newChatId()
+                                            chatMessages.clear()
+                                        }
                                     }
                                 },
                             )
@@ -442,9 +460,11 @@ fun CartuchoEngramApp() {
                                 NavigationBarItem(
                                     selected = tab == 2,
                                     onClick = {
-                                        refreshCatalogs()
-                                        refreshNativeState()
                                         tab = 2
+                                        scope.launch {
+                                            refreshCatalogsAsync()
+                                            refreshNativeStateAsync()
+                                        }
                                     },
                                     icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = "Biblioteca") },
                                     label = { Text("Biblioteca") },
@@ -472,25 +492,29 @@ fun CartuchoEngramApp() {
                                     showTokenMonitor = showTokenMonitor,
                                     engineSettings = engineSettings,
                                     onOpenDrawer = {
-                                        chatHistoryList = history.listChats()
-                                        scope.launch { drawerState.open() }
+                                        scope.launch {
+                                            chatHistoryList = withContext(Dispatchers.IO) { history.listChats() }
+                                            drawerState.open()
+                                        }
                                     },
                                     onOpenModelSelector = {
-                                        refreshCatalogs()
                                         showModelSelector = true
+                                        scope.launch { refreshCatalogsAsync() }
                                     },
                                     onOpenLibrary = { tab = 2 },
                                     onToggleCartridge = { enabled ->
                                         cartridgeEnabled = enabled
-                                        firstRun.saveCartridgeEnabled(enabled)
                                         EngramNative.nativeSetCartridgeEnabled(enabled)
-                                        refreshNativeState()
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { firstRun.saveCartridgeEnabled(enabled) }
+                                            refreshNativeStateAsync()
+                                        }
                                     },
                                     onToggleThinking = { enabled ->
                                         engineSettings = engineSettings.copy(enableThinking = enabled)
                                     },
                                     onOpenSettings = { settingsExpanded = true },
-                                    onTelemetryUpdated = { refreshNativeState() },
+                                    onTelemetryUpdated = { scope.launch { refreshNativeStateAsync() } },
                                     onPersistMessages = {
                                         if (chatMessages.isNotEmpty()) {
                                             val firstUser = chatMessages.firstOrNull { it.role == "user" }?.text ?: "Conversación"
@@ -502,8 +526,8 @@ fun CartuchoEngramApp() {
                                                 updatedAt = System.currentTimeMillis(),
                                             )
                                             scope.launch {
-                                                history.saveChat(entry)
-                                                chatHistoryList = history.listChats()
+                                                withContext(Dispatchers.IO) { history.saveChat(entry) }
+                                                chatHistoryList = withContext(Dispatchers.IO) { history.listChats() }
                                             }
                                         }
                                     },
@@ -542,15 +566,21 @@ fun CartuchoEngramApp() {
                                         scope.launch { activateModel(path, name) }
                                     },
                                     onDeleteModel = { path ->
-                                        if (path == modelPath) {
-                                            EngramNative.nativeUnloadModel()
-                                            modelPath = null
-                                            modelName = "Sin modelo cargado"
-                                            firstRun.clearLastModelPath()
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                if (path == modelPath) {
+                                                    EngramNative.nativeUnloadModel()
+                                                    firstRun.clearLastModelPath()
+                                                }
+                                                downloadManager.deleteByPath(path)
+                                            }
+                                            if (path == modelPath) {
+                                                modelPath = null
+                                                modelName = "Sin modelo cargado"
+                                            }
+                                            refreshNativeStateAsync()
+                                            refreshCatalogsAsync()
                                         }
-                                        downloadManager.deleteByPath(path)
-                                        refreshNativeState()
-                                        refreshCatalogs()
                                     },
                                     onImportLocalGguf = {
                                         ggufPicker.launch(arrayOf("application/octet-stream", "*/*"))
@@ -559,18 +589,24 @@ fun CartuchoEngramApp() {
                                         scope.launch { activateCartridge(entry.path, entry.name) }
                                     },
                                     onDeleteCartridge = { entry ->
-                                        if (entry.path == cartridgePath) {
-                                            EngramNative.nativeUnloadCartridge()
-                                            cartridgePath = null
-                                            cartridgeName = "Sin cartucho"
-                                            firstRun.clearLastCartridgePath()
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                if (entry.path == cartridgePath) {
+                                                    EngramNative.nativeUnloadCartridge()
+                                                    firstRun.clearLastCartridgePath()
+                                                }
+                                                if (entry.isBuiltInKyberos) {
+                                                    installer.dismissKyberos()
+                                                }
+                                                CartridgeCatalog.deleteCartridge(entry.path)
+                                            }
+                                            if (entry.path == cartridgePath) {
+                                                cartridgePath = null
+                                                cartridgeName = "Sin cartucho"
+                                            }
+                                            refreshNativeStateAsync()
+                                            refreshCatalogsAsync()
                                         }
-                                        if (entry.isBuiltInKyberos) {
-                                            installer.dismissKyberos()
-                                        }
-                                        CartridgeCatalog.deleteCartridge(entry.path)
-                                        refreshNativeState()
-                                        refreshCatalogs()
                                     },
                                     onImportEngramTree = { uri ->
                                         scope.launch {
@@ -594,7 +630,7 @@ fun CartuchoEngramApp() {
                                         scope.launch {
                                             installer.restoreKyberos()
                                             val installed = withContext(Dispatchers.IO) { installer.installIfNeeded() }
-                                            refreshCatalogs()
+                                            refreshCatalogsAsync()
                                             installed.firstOrNull()?.let { dir ->
                                                 val info = CartridgeCatalog.inspect(dir)
                                                 activateCartridge(info.path, info.name)
@@ -970,6 +1006,10 @@ fun ChatScreen(
         isGenerating = true
 
         scope.launch {
+            val tokenBuffer = StringBuilder()
+            val bufferLock = Any()
+            var lastUiFlush = 0L
+
             val finalResult = withContext(Dispatchers.IO) {
                 EngramNative.nativeGenerateStream(
                     prompt,
@@ -978,18 +1018,34 @@ fun ChatScreen(
                     engineSettings.nThreads,
                     engineSettings.enableThinking,
                     NativeGenerationCallback { piece ->
-                        scope.launch(Dispatchers.Main) {
-                            if (responseIdx < messages.size) {
-                                val prev = messages[responseIdx]
-                                messages[responseIdx] = prev.copy(text = prev.text + piece)
+                        var snapshot: String? = null
+                        val now = System.currentTimeMillis()
+                        synchronized(bufferLock) {
+                            tokenBuffer.append(piece)
+                            if (now - lastUiFlush >= 65L) {
+                                lastUiFlush = now
+                                snapshot = tokenBuffer.toString()
+                            }
+                        }
+                        if (snapshot != null) {
+                            val textToShow = snapshot!!
+                            scope.launch(Dispatchers.Main) {
+                                if (responseIdx < messages.size) {
+                                    messages[responseIdx] = messages[responseIdx].copy(text = textToShow)
+                                }
                             }
                         }
                     },
                 )
             }
-            if (responseIdx < messages.size && messages[responseIdx].text.isBlank()) {
-                val fallback = if (finalResult.isNotBlank()) finalResult else "No se generó respuesta (verifica el modelo en Biblioteca)."
-                messages[responseIdx] = messages[responseIdx].copy(text = fallback)
+            val finalSnapshot = synchronized(bufferLock) { tokenBuffer.toString() }
+            if (responseIdx < messages.size) {
+                val text = when {
+                    finalSnapshot.isNotBlank() -> finalSnapshot
+                    finalResult.isNotBlank() -> finalResult
+                    else -> "No se generó respuesta (verifica el modelo en Biblioteca)."
+                }
+                messages[responseIdx] = messages[responseIdx].copy(text = text)
             }
             isGenerating = false
             onTelemetryUpdated()

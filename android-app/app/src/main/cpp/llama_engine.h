@@ -73,7 +73,8 @@ private:
 
     LlamaModelInfo info_;
     EngramReader reader_;
-    bool cartridge_enabled_ = true;
+    std::atomic<bool> cartridge_enabled_{true};
+    std::atomic<bool> cartridge_open_{false};
     double tokens_per_sec_ = 0.0;
     uint64_t prompt_tokens_ = 0;
     uint64_t generated_tokens_ = 0;

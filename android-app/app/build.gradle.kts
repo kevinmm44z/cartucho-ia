@@ -11,16 +11,20 @@ android {
         applicationId = "com.cartuchoengram"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.6.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
         externalNativeBuild {
             cmake {
-                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
-                cppFlags += "-std=c++17"
+                arguments += listOf(
+                    "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    "-DCMAKE_BUILD_TYPE=Release",
+                )
+                cppFlags += listOf("-std=c++17", "-O3", "-DNDEBUG")
+                cFlags += listOf("-O3", "-DNDEBUG")
             }
         }
     }
