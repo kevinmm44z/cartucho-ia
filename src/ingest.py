@@ -78,6 +78,16 @@ def chunk_text(text: str, tokenizer, min_tokens: int = 60, max_tokens: int = 120
     return chunks
 
 
+def _get_last_decoder_layer(model):
+    inner = getattr(model, "model", model)
+    if hasattr(inner, "layers"):
+        return inner.layers[-1]
+    lang = getattr(inner, "language_model", None)
+    if lang is not None and hasattr(lang, "layers"):
+        return lang.layers[-1]
+    raise ValueError("Could not locate decoder layers[-1] on model")
+
+
 def capture_final_hidden(model, input_ids: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     captured = []
 
@@ -87,7 +97,7 @@ def capture_final_hidden(model, input_ids: torch.Tensor) -> tuple[torch.Tensor, 
         captured.append(h_out[0].detach().float().cpu())
         return output
 
-    handle = model.model.layers[-1].register_forward_hook(hook)
+    handle = _get_last_decoder_layer(model).register_forward_hook(hook)
     try:
         with torch.no_grad():
             outputs = model(input_ids=input_ids, use_cache=False)

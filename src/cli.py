@@ -21,10 +21,24 @@ def get_device():
     return torch.device("cpu")
 
 
+def _get_hidden_size(model) -> int:
+    cfg = model.config
+    if getattr(cfg, "hidden_size", None):
+        return int(cfg.hidden_size)
+    text_cfg = getattr(cfg, "text_config", None)
+    if text_cfg is not None and getattr(text_cfg, "hidden_size", None):
+        return int(text_cfg.hidden_size)
+    raise ValueError("Could not determine hidden_size from model config")
+
+
 def load_model(model_id: str):
     device = get_device()
-    tokenizer = AutoTokenizer.from_pretrained(model_id)
-    model = AutoModelForCausalLM.from_pretrained(model_id)
+    tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+    try:
+        model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True)
+    except ValueError:
+        from transformers import AutoModelForImageTextToText
+        model = AutoModelForImageTextToText.from_pretrained(model_id, trust_remote_code=True)
     model.eval()
     model.to(device)
     return model, tokenizer, device
@@ -38,7 +52,7 @@ def build_command(args):
     cartridge = PortableEngramCartridge(
         out,
         model_id=args.model,
-        hidden_size=model.config.hidden_size,
+        hidden_size=_get_hidden_size(model),
         window_size=12,
         mode="rw",
     )

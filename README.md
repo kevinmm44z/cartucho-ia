@@ -10,19 +10,19 @@
 
 ## 📲 Descarga directa (Android 10–16, `arm64-v8a`)
 
-[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v0.6.1-00E5FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.6.1/app-debug.apk)
+[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v0.6.2-00E5FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.6.2/app-debug.apk)
 
-**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.6.1/app-debug.apk>
+**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.6.2/app-debug.apk>
 
-- Release: [Cartucho IA v0.6.1 (Android APK)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v0.6.1)
-- Tamaño: ~85 MB (APK debug, incluye `llama.cpp v1.1.1` con soporte Qwen3.5 y el cartucho Kyberos precargado).
+- Release: [Cartucho IA v0.6.2 (Android APK)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v0.6.2)
+- Tamaño: ~76 MB (APK debug, incluye `llama.cpp v1.1.1` compilado en `Release -O3` y el cartucho Kyberos compilado para `Qwen3.5-0.8B` `d=1024`).
 - Requisitos: Android 10 o superior (API 29+, `arm64-v8a`), compatible con Android 15/16 (edge-to-edge + páginas de 16 KB).
 - El APK está firmado con la clave de depuración, por eso Android pedirá permiso para instalar apps desconocidas.
 
 ## 🧪 Cómo probar la app en 3 pasos
 
 1. **Descargar e instalar.** Abre el enlace anterior desde el teléfono, descarga `app-debug.apk` e instálalo. Si Android lo pide, acepta **"Instalar apps desconocidas"** para tu navegador o gestor de archivos.
-2. **Descargar o importar un modelo.** En la intro verás la explicación de **Kyberos Manual**; luego abre **Biblioteca** y descarga **Qwen3.5-0.8B (Razonamiento, ~508 MB)** (recomendado por estabilidad y soporte `<think>`) o **Qwen2.5-0.5B-Instruct (~469 MB, `d=896`)** si quieres probar inyección residual directa con **Kyberos Manual** (`d=896`). También puedes importar cualquier `.gguf` local.
+2. **Descargar o importar el modelo base.** En la intro verás la explicación de **Kyberos Manual**; luego abre **Biblioteca** y descarga **Qwen3.5-0.8B (Q4_K_M, ~508 MB, `d=1024`)**, que es el modelo base oficial y 100% compatible con el cartucho precargado **Kyberos Manual** (`d=1024`). También puedes importar cualquier `.gguf` local.
 3. **Chatear con control de razonamiento y cartucho.** Ve a **Chat**:
    - La casilla de razonamiento inicia en **`No razonar`** por defecto para respuestas directas; actívala si quieres ver el bloque desplegable **`Razonamiento en tiempo real`** (`<think>`) mientras genera.
    - Activa y desactiva el **switch del cartucho (ON / OFF)** arriba a la derecha y usa los **chips rápidos** sobre el *Núcleo Kyberos MK-IV*.

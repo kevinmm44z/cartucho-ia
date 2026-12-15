@@ -64,7 +64,7 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -e .
           rm -rf android-app/app/src/main/assets/cartridges
-          tf-engram build data/sample_manual.md --out android-app/app/src/main/assets/cartridges/kyberos_manual.engram --model Qwen/Qwen2.5-0.5B
+          tf-engram build data/sample_manual.md --out android-app/app/src/main/assets/cartridges/kyberos_manual.engram --model Qwen/Qwen3.5-0.8B
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
