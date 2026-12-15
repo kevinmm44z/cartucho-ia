@@ -139,8 +139,6 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
 
         llama_model_params model_params = llama_model_default_params();
         model_params.n_gpu_layers = 0;
-        model_params.use_mmap = true;
-        model_params.use_mlock = false;
 
         LOGI("Cargando modelo GGUF: %s", path.c_str());
         model_ = llama_model_load_from_file(path.c_str(), model_params);
