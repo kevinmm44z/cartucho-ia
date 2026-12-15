@@ -32,11 +32,13 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_SERVER=OFF -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=ON
           cmake --build /tmp/llama-build --target llama -j2
-          LLAMA_SO=$(find /tmp/llama-build -type f -name 'libllama.so' | head -n 1)
-          GGML_SO=$(find /tmp/llama-build -type f -name 'libggml.so' | head -n 1)
-          GGML_CPU_SO=$(find /tmp/llama-build -type f -name 'libggml-cpu.so' | head -n 1)
+          LLAMA_SO=$(find /tmp/llama-build \( -type f -o -type l \) -name 'libllama.so*' | head -n 1)
+          GGML_SO=$(find /tmp/llama-build \( -type f -o -type l \) -name 'libggml.so*' | head -n 1)
+          GGML_CPU_SO=$(find /tmp/llama-build \( -type f -o -type l \) -name 'libggml-cpu.so*' | head -n 1)
+          GGML_BASE_SO=$(find /tmp/llama-build \( -type f -o -type l \) -name 'libggml-base.so*' | head -n 1)
           LLAMA_LIBS="$LLAMA_SO $GGML_SO"
           if [ -n "$GGML_CPU_SO" ]; then LLAMA_LIBS="$LLAMA_LIBS $GGML_CPU_SO"; fi
+          if [ -n "$GGML_BASE_SO" ]; then LLAMA_LIBS="$LLAMA_LIBS $GGML_BASE_SO"; fi
           g++ -std=c++17 \
             android-app/native-tests/test_engram_roundtrip.cpp \
             android-app/app/src/main/cpp/engram_reader.cpp \
