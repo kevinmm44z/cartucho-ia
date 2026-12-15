@@ -1,242 +1,594 @@
 package com.cartuchoengram
 
 import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.documentfile.provider.DocumentFile
 import com.cartuchoengram.nativebridge.EngramNative
 import com.cartuchoengram.nativebridge.EngramNative.NativeGenerationCallback
-import com.cartuchoengram.nativebridge.ModelLoadResult
+import com.cartuchoengram.nativebridge.ModelInfoSnapshot
+import com.cartuchoengram.nativebridge.TelemetrySnapshot
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
 private val Obsidian = Color(0xFF090B10)
-private val Surface = Color(0xFF12161F)
+private val CardSurface = Color(0xFF12161F)
+private val ElevatedSurface = Color(0xFF19202D)
 private val Border = Color(0xFF1F2633)
 private val Cyan = Color(0xFF00E5FF)
+private val Emerald = Color(0xFF00E676)
+private val Amber = Color(0xFFFFC107)
 private val TextMain = Color(0xFFF1F5F9)
 private val TextMuted = Color(0xFF8A94A6)
-private val Error = Color(0xFFFF5252)
+private val ErrorRed = Color(0xFFFF5252)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 15 & 16 (API 35/36) edge-to-edge compliance
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
         PDFBoxResourceLoader.init(applicationContext)
-
-        val installer = AssetCartridgeInstaller(applicationContext)
-        Thread {
-            val installed = installer.installIfNeeded()
-            val default = installed.firstOrNull()
-            if (default != null && !installer.isKyberosDismissed()) {
-                EngramNative.nativeLoadCartridge(default.absolutePath)
-            }
-        }.start()
-
         setContent { CartuchoEngramApp() }
     }
 }
 
-
-private fun isValidGgufFile(path: String?): File? {
-    if (path.isNullOrBlank()) return null
-    val f = File(path)
-    return if (f.exists() && f.isFile && f.length() > 1024L) f else null
-}
-
-private fun copyUriToPrivate(context: Context, uri: Uri, folder: String): File {
+private fun copyUriToPrivate(context: Context, uri: Uri, folder: String, defaultExt: String = ""): File {
     val dir = File(context.filesDir, folder).apply { mkdirs() }
-    var fileName = "${folder}_${System.currentTimeMillis()}"
+    var fileName = "${folder}_${System.currentTimeMillis()}$defaultExt"
     context.contentResolver.query(
         uri,
-        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+        arrayOf(OpenableColumns.DISPLAY_NAME),
         null,
         null,
-        null
+        null,
     )?.use { cursor ->
-        if (cursor.moveToFirst()) fileName = cursor.getString(0) ?: fileName
+        if (cursor.moveToFirst()) {
+            val raw = cursor.getString(0)
+            if (!raw.isNullOrBlank()) fileName = raw
+        }
     }
-    val outFile = File(dir, fileName)
+    if (defaultExt.isNotEmpty() && !fileName.lowercase().endsWith(defaultExt.lowercase())) {
+        fileName += defaultExt
+    }
+    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+    val outFile = File(dir, safeName)
     context.contentResolver.openInputStream(uri)?.use { input ->
-        FileOutputStream(outFile).use { output -> input.copyTo(output) }
-    }
+        FileOutputStream(outFile).use { output ->
+            val buf = ByteArray(256 * 1024)
+            var n: Int
+            while (input.read(buf).also { n = it } != -1) {
+                output.write(buf, 0, n)
+            }
+            output.flush()
+        }
+    } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado")
     return outFile
+}
+
+private fun copyEngramTreeToPrivate(context: Context, treeUri: Uri): File {
+    val root = DocumentFile.fromTreeUri(context, treeUri)
+        ?: throw IllegalStateException("No se pudo leer la carpeta seleccionada")
+    val rawName = (root.name ?: "imported_${System.currentTimeMillis()}").removeSuffix(".engram")
+    val safeName = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+    val out = File(CartridgeCatalog.engramRoot(context), "$safeName.engram")
+    if (out.exists()) out.deleteRecursively()
+    out.mkdirs()
+
+    for (child in root.listFiles()) {
+        val fileName = child.name ?: continue
+        if (!child.isDirectory) {
+            val target = File(out, fileName)
+            context.contentResolver.openInputStream(child.uri)?.use { input ->
+                FileOutputStream(target).use { output -> input.copyTo(output) }
+            }
+        }
+    }
+    return out
+}
+
+private fun extractDocumentText(copied: File): String {
+    val name = copied.name.lowercase()
+    return if (name.endsWith(".pdf")) {
+        copied.inputStream().use { input ->
+            com.tom_roush.pdfbox.pdmodel.PDDocument.load(input).use { document ->
+                com.tom_roush.pdfbox.text.PDFTextStripper().getText(document)
+            }
+        }
+    } else {
+        copied.readText()
+    }
 }
 
 @Composable
 fun CartuchoEngramApp() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     val firstRun = remember { FirstRunManager(context) }
     val installer = remember { AssetCartridgeInstaller(context) }
     val history = remember { ChatHistoryManager(context) }
+    val downloadManager = remember { ModelDownloadManager(context) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    var screen by remember { mutableStateOf(if (firstRun.acceptedTerms()) "chat" else "terms") }
-    var accepted by remember { mutableStateOf(firstRun.acceptedTerms()) }
+    var screen by remember { mutableStateOf(if (firstRun.acceptedTerms()) "main" else "terms") }
     var tab by remember { mutableStateOf(0) }
-    var cartridgeEnabled by remember { mutableStateOf(true) }
+
+    var engineSettings by remember { mutableStateOf(EngineSettings()) }
     var modelName by remember { mutableStateOf("Sin modelo cargado") }
     var modelPath by remember { mutableStateOf<String?>(null) }
-    var cartridgeName by remember { mutableStateOf("Kyberos Manual") }
+    var modelInfo by remember { mutableStateOf(ModelInfoSnapshot()) }
+    var isLoadingModel by remember { mutableStateOf(false) }
+
+    var cartridgeName by remember { mutableStateOf("Sin cartucho") }
     var cartridgePath by remember { mutableStateOf<String?>(null) }
+    var cartridgeEnabled by remember { mutableStateOf(firstRun.cartridgeEnabled()) }
+    var telemetry by remember { mutableStateOf(TelemetrySnapshot()) }
+
+    var localModels by remember { mutableStateOf<List<LocalModelEntry>>(emptyList()) }
+    var localCartridges by remember { mutableStateOf<List<LocalCartridgeEntry>>(emptyList()) }
+    var isKyberosDismissed by remember { mutableStateOf(installer.isKyberosDismissed()) }
+
     var settingsExpanded by remember { mutableStateOf(false) }
-    var showTokenMonitor by remember { mutableStateOf(false) }
-    var engineSettings by remember { mutableStateOf(EngineSettings()) }
+    var showTokenMonitor by remember { mutableStateOf(true) }
+    var showModelSelector by remember { mutableStateOf(false) }
+
+    // Active chat state (persisted in ChatHistoryManager)
+    var activeChatId by remember { mutableStateOf(history.newChatId()) }
+    val chatMessages = remember { mutableStateListOf<ChatMessage>() }
+    var chatHistoryList by remember { mutableStateOf(history.listChats()) }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    fun refreshCatalogs() {
+        localModels = downloadManager.listLocalModels()
+        localCartridges = CartridgeCatalog.listCartridges(context)
+        isKyberosDismissed = installer.isKyberosDismissed()
+        downloadManager.markActiveModel(modelPath)
+    }
+
+    fun refreshNativeState() {
+        modelInfo = EngramNative.getModelInfoSafe()
+        telemetry = EngramNative.getTelemetrySafe()
+    }
+
+    suspend fun activateModel(path: String, displayName: String, settings: EngineSettings = engineSettings): Boolean {
+        isLoadingModel = true
+        val res = withContext(Dispatchers.IO) {
+            EngramNative.loadModelSafe(path, settings.nThreads, settings.nCtx)
+        }
+        isLoadingModel = false
+        if (res.success) {
+            modelPath = path
+            modelName = displayName
+            firstRun.saveLastModelPath(path)
+            refreshNativeState()
+            refreshCatalogs()
+            snackbarHostState.showSnackbar("Modelo activo: $displayName (d=${modelInfo.nEmbd})")
+            return true
+        } else {
+            refreshNativeState()
+            snackbarHostState.showSnackbar("Error cargando modelo: ${res.message}")
+            return false
+        }
+    }
+
+    suspend fun activateCartridge(dirPath: String, displayName: String): Boolean {
+        val ok = withContext(Dispatchers.IO) {
+            val loaded = EngramNative.nativeLoadCartridge(dirPath)
+            if (loaded) EngramNative.nativeSetCartridgeEnabled(cartridgeEnabled)
+            loaded
+        }
+        if (ok) {
+            cartridgePath = dirPath
+            cartridgeName = displayName
+            firstRun.saveLastCartridgePath(dirPath)
+            refreshNativeState()
+            refreshCatalogs()
+            val compatNote = if (modelInfo.loaded && !telemetry.cartridgeCompatible) {
+                " (incompatible con modelo d=${modelInfo.nEmbd})"
+            } else {
+                " (${telemetry.cartridgeNumVectors} vecs)"
+            }
+            snackbarHostState.showSnackbar("Cartucho cargado: $displayName$compatNote")
+            return true
+        } else {
+            snackbarHostState.showSnackbar("No se pudo abrir el cartucho .engram")
+            return false
+        }
+    }
+
+    // Startup initialization: install built-in Kyberos cartridge + auto-load last model & cartridge
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val installed = installer.installIfNeeded()
+            val availableCartridges = CartridgeCatalog.listCartridges(context)
+            val savedCart = firstRun.lastCartridgePath()?.let { p -> availableCartridges.find { it.path == p } }
+            val chosenCart = savedCart ?: availableCartridges.firstOrNull { !it.isBuiltInKyberos || !installer.isKyberosDismissed() }
+                ?: installed.firstOrNull()?.let { CartridgeCatalog.inspect(it) }
+
+            if (chosenCart != null) {
+                val ok = EngramNative.nativeLoadCartridge(chosenCart.path)
+                if (ok) {
+                    EngramNative.nativeSetCartridgeEnabled(cartridgeEnabled)
+                    withContext(Dispatchers.Main) {
+                        cartridgePath = chosenCart.path
+                        cartridgeName = chosenCart.name
+                    }
+                }
+            }
+
+            val models = downloadManager.listLocalModels()
+            val savedModel = firstRun.lastModelPath()?.let { p -> models.find { it.path == p && it.isValidGguf } }
+            val chosenModel = savedModel ?: models.firstOrNull { it.isValidGguf }
+            if (chosenModel != null) {
+                withContext(Dispatchers.Main) { isLoadingModel = true }
+                val res = EngramNative.loadModelSafe(chosenModel.path, engineSettings.nThreads, engineSettings.nCtx)
+                withContext(Dispatchers.Main) {
+                    isLoadingModel = false
+                    if (res.success) {
+                        modelPath = chosenModel.path
+                        modelName = chosenModel.name
+                        firstRun.saveLastModelPath(chosenModel.path)
+                    }
+                }
+            }
+        }
+        refreshNativeState()
+        refreshCatalogs()
+    }
+
+    // Shared GGUF file picker accessible from Chat, Model Sheet, and Library
+    val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                isLoadingModel = true
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching { copyUriToPrivate(context, uri, "models", ".gguf") }
+                }
+                isLoadingModel = false
+                imported.onSuccess { file ->
+                    if (!ModelDownloadManager.isValidGgufFile(file)) {
+                        file.delete()
+                        snackbarHostState.showSnackbar("El archivo seleccionado no es un modelo GGUF válido")
+                    } else {
+                        activateModel(file.absolutePath, file.nameWithoutExtension)
+                    }
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar("Error al importar: ${err.message}")
+                }
+            }
+        }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Cyan, background = Obsidian, surface = Surface,
-            onBackground = TextMain, onSurface = TextMain
-        )
+            primary = Cyan,
+            background = Obsidian,
+            surface = CardSurface,
+            onBackground = TextMain,
+            onSurface = TextMain,
+        ),
     ) {
         when (screen) {
             "terms" -> TermsScreen {
-                accepted = true
                 firstRun.acceptTerms()
-                screen = "download"
+                screen = if (localModels.isEmpty()) "download" else "main"
             }
+
             "download" -> FirstModelDownloadScreen(
-                onModelLoaded = { path, name ->
-                    modelPath = path
-                    modelName = name
-                    firstRun.saveLastModelPath(path)
-                    screen = "chat"
-                },
-                onSkip = { screen = "chat" }
-            )
-            else -> {
-                if (!accepted) {
-                    TermsScreen {
-                        accepted = true
-                        firstRun.acceptTerms()
-                        screen = "download"
+                manager = downloadManager,
+                onModelDownloadedAndReady = { path, name ->
+                    scope.launch {
+                        activateModel(path, name)
+                        screen = "main"
                     }
-                } else {
-                    ModalNavigationDrawer(
-                        drawerContent = {
-                            ModalDrawerSheet {
-                                HistoryDrawer(
-                                    history = history,
-                                    onChatSelected = { entry ->
-                                        modelPath = entry.modelPath
-                                        modelName = entry.title
-                                        tab = 0
-                                    },
-                                    onNewChat = { tab = 0 },
-                                    onDismiss = { }
+                },
+                onSkip = { screen = "main" },
+            )
+
+            else -> {
+                BackHandler(enabled = drawerState.isOpen) {
+                    scope.launch { drawerState.close() }
+                }
+
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        ModalDrawerSheet(drawerContainerColor = CardSurface) {
+                            HistoryDrawer(
+                                chats = chatHistoryList,
+                                activeChatId = activeChatId,
+                                onChatSelected = { entry ->
+                                    activeChatId = entry.id
+                                    chatMessages.clear()
+                                    chatMessages.addAll(entry.messages)
+                                    tab = 0
+                                    scope.launch { drawerState.close() }
+                                },
+                                onNewChat = {
+                                    activeChatId = history.newChatId()
+                                    chatMessages.clear()
+                                    tab = 0
+                                    scope.launch { drawerState.close() }
+                                },
+                                onDeleteChat = { id ->
+                                    history.deleteChat(id)
+                                    chatHistoryList = history.listChats()
+                                    if (id == activeChatId) {
+                                        activeChatId = history.newChatId()
+                                        chatMessages.clear()
+                                    }
+                                },
+                            )
+                        }
+                    },
+                ) {
+                    Scaffold(
+                        containerColor = Obsidian,
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        snackbarHost = {
+                            SnackbarHost(hostState = snackbarHostState) { data ->
+                                Snackbar(
+                                    snackbarData = data,
+                                    containerColor = ElevatedSurface,
+                                    contentColor = TextMain,
+                                    actionColor = Cyan,
                                 )
                             }
-                        }
-                    ) {
-                        Scaffold(
-                            containerColor = Obsidian,
-                            bottomBar = {
-                                NavigationBar(containerColor = Surface) {
-                                    NavigationBarItem(
-                                        selected = tab == 0,
-                                        onClick = { tab = 0 },
-                                        icon = { Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "Chat") },
-                                        label = { Text("Chat") }
-                                    )
-                                    NavigationBarItem(
-                                        selected = tab == 1,
-                                        onClick = { tab = 1 },
-                                        icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Forja") },
-                                        label = { Text("Forja") }
-                                    )
-                                    NavigationBarItem(
-                                        selected = tab == 2,
-                                        onClick = { tab = 2 },
-                                        icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = "Biblioteca") },
-                                        label = { Text("Biblioteca") }
-                                    )
-                                }
+                        },
+                        bottomBar = {
+                            NavigationBar(
+                                containerColor = CardSurface,
+                                tonalElevation = 0.dp,
+                            ) {
+                                NavigationBarItem(
+                                    selected = tab == 0,
+                                    onClick = { tab = 0 },
+                                    icon = { Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "Chat") },
+                                    label = { Text("Chat") },
+                                    colors = navItemColors(),
+                                )
+                                NavigationBarItem(
+                                    selected = tab == 1,
+                                    onClick = { tab = 1 },
+                                    icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Forja") },
+                                    label = { Text("Forja") },
+                                    colors = navItemColors(),
+                                )
+                                NavigationBarItem(
+                                    selected = tab == 2,
+                                    onClick = {
+                                        refreshCatalogs()
+                                        refreshNativeState()
+                                        tab = 2
+                                    },
+                                    icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = "Biblioteca") },
+                                    label = { Text("Biblioteca") },
+                                    colors = navItemColors(),
+                                )
                             }
-                        ) { padding ->
-                            Box(Modifier.padding(padding).fillMaxSize().background(Obsidian)) {
-                                when (tab) {
-                                    0 -> ChatScreen(
-                                        modelName = modelName,
-                                        cartridgeName = cartridgeName,
-                                        enabled = cartridgeEnabled,
-                                        modelPath = modelPath,
-                                        onEnabled = { enabled ->
-                                            cartridgeEnabled = enabled
-                                            EngramNative.nativeSetCartridgeEnabled(enabled)
-                                        },
-                                        onModelSelected = { path, name ->
-                                            modelPath = path
-                                            modelName = name
-                                        },
-                                        onSettings = { settingsExpanded = true },
-                                        onTokenMonitorChanged = { showTokenMonitor = it },
-                                        showTokenMonitor = showTokenMonitor,
-                                        engineSettings = engineSettings,
-                                        onSettingsChanged = { newSettings ->
-                                            engineSettings = newSettings
+                        },
+                    ) { padding ->
+                        Box(
+                            Modifier
+                                .padding(padding)
+                                .fillMaxSize()
+                                .background(Obsidian),
+                        ) {
+                            when (tab) {
+                                0 -> ChatScreen(
+                                    modelName = modelName,
+                                    modelPath = modelPath,
+                                    modelInfo = modelInfo,
+                                    isLoadingModel = isLoadingModel,
+                                    cartridgeName = cartridgeName,
+                                    cartridgeEnabled = cartridgeEnabled,
+                                    telemetry = telemetry,
+                                    messages = chatMessages,
+                                    showTokenMonitor = showTokenMonitor,
+                                    engineSettings = engineSettings,
+                                    onOpenDrawer = {
+                                        chatHistoryList = history.listChats()
+                                        scope.launch { drawerState.open() }
+                                    },
+                                    onOpenModelSelector = {
+                                        refreshCatalogs()
+                                        showModelSelector = true
+                                    },
+                                    onOpenLibrary = { tab = 2 },
+                                    onToggleCartridge = { enabled ->
+                                        cartridgeEnabled = enabled
+                                        firstRun.saveCartridgeEnabled(enabled)
+                                        EngramNative.nativeSetCartridgeEnabled(enabled)
+                                        refreshNativeState()
+                                    },
+                                    onOpenSettings = { settingsExpanded = true },
+                                    onTelemetryUpdated = { refreshNativeState() },
+                                    onPersistMessages = {
+                                        if (chatMessages.isNotEmpty()) {
+                                            val firstUser = chatMessages.firstOrNull { it.role == "user" }?.text ?: "Conversación"
+                                            val entry = ChatEntry(
+                                                id = activeChatId,
+                                                title = firstUser.take(42),
+                                                modelPath = modelPath,
+                                                messages = chatMessages.toList(),
+                                                updatedAt = System.currentTimeMillis(),
+                                            )
+                                            scope.launch {
+                                                history.saveChat(entry)
+                                                chatHistoryList = history.listChats()
+                                            }
                                         }
-                                    )
-                                    1 -> ForgeScreen(modelName, modelPath) { dir, name ->
-                                        cartridgePath = dir
-                                        cartridgeName = name
-                                    }
-                                    else -> LibraryScreen(
-                                        modelName = modelName,
-                                        modelPath = modelPath,
-                                        cartridgeName = cartridgeName,
-                                        cartridgePath = cartridgePath,
-                                        onModel = { path, name -> modelName = name; modelPath = path },
-                                        onCartridge = { dir, name -> cartridgePath = dir; cartridgeName = name },
-                                        onDismissKyberos = { installer.dismissKyberos() },
-                                        onRestoreKyberos = { installer.restoreKyberos() },
-                                        isKyberosDismissed = installer.isKyberosDismissed()
-                                    )
-                                }
-                                if (settingsExpanded) {
-                                    SettingsScreen(
-                                        engineSettings = engineSettings,
-                                        onSettingsChanged = { newSettings ->
-                                            engineSettings = newSettings
-                                        },
-                                        { settingsExpanded = false },
-                                        showTokenMonitor = showTokenMonitor,
-                                        onTokenMonitorChanged = { showTokenMonitor = it }
-                                    )
-                                }
+                                    },
+                                )
+
+                                1 -> ForgeScreen(
+                                    modelName = modelName,
+                                    modelPath = modelPath,
+                                    modelInfo = modelInfo,
+                                    onOpenLibrary = { tab = 2 },
+                                    onCartuchoReady = { dir, name ->
+                                        scope.launch {
+                                            activateCartridge(dir, name)
+                                        }
+                                    },
+                                )
+
+                                else -> LibraryScreen(
+                                    downloadManager = downloadManager,
+                                    localModels = localModels,
+                                    localCartridges = localCartridges,
+                                    activeModelPath = modelPath,
+                                    modelInfo = modelInfo,
+                                    activeCartridgePath = cartridgePath,
+                                    isLoadingModel = isLoadingModel,
+                                    isKyberosDismissed = isKyberosDismissed,
+                                    onDownloadAndActivate = { model ->
+                                        scope.launch {
+                                            val downloadedPath = downloadManager.download(model)
+                                            if (downloadedPath != null) {
+                                                activateModel(downloadedPath, model.name)
+                                            }
+                                        }
+                                    },
+                                    onActivateModel = { path, name ->
+                                        scope.launch { activateModel(path, name) }
+                                    },
+                                    onDeleteModel = { path ->
+                                        if (path == modelPath) {
+                                            EngramNative.nativeUnloadModel()
+                                            modelPath = null
+                                            modelName = "Sin modelo cargado"
+                                            firstRun.clearLastModelPath()
+                                        }
+                                        downloadManager.deleteByPath(path)
+                                        refreshNativeState()
+                                        refreshCatalogs()
+                                    },
+                                    onImportLocalGguf = {
+                                        ggufPicker.launch(arrayOf("application/octet-stream", "*/*"))
+                                    },
+                                    onActivateCartridge = { entry ->
+                                        scope.launch { activateCartridge(entry.path, entry.name) }
+                                    },
+                                    onDeleteCartridge = { entry ->
+                                        if (entry.path == cartridgePath) {
+                                            EngramNative.nativeUnloadCartridge()
+                                            cartridgePath = null
+                                            cartridgeName = "Sin cartucho"
+                                            firstRun.clearLastCartridgePath()
+                                        }
+                                        if (entry.isBuiltInKyberos) {
+                                            installer.dismissKyberos()
+                                        }
+                                        CartridgeCatalog.deleteCartridge(entry.path)
+                                        refreshNativeState()
+                                        refreshCatalogs()
+                                    },
+                                    onImportEngramTree = { uri ->
+                                        scope.launch {
+                                            val copied = withContext(Dispatchers.IO) {
+                                                runCatching { copyEngramTreeToPrivate(context, uri) }
+                                            }
+                                            copied.onSuccess { dir ->
+                                                if (CartridgeCatalog.isValidCartridgeDir(dir)) {
+                                                    val info = CartridgeCatalog.inspect(dir)
+                                                    activateCartridge(info.path, info.name)
+                                                } else {
+                                                    dir.deleteRecursively()
+                                                    snackbarHostState.showSnackbar("La carpeta no contiene manifest.json, index.sqlite, vectors.bin y keys.bin")
+                                                }
+                                            }.onFailure { err ->
+                                                snackbarHostState.showSnackbar("Error importando cartucho: ${err.message}")
+                                            }
+                                        }
+                                    },
+                                    onRestoreKyberos = {
+                                        scope.launch {
+                                            installer.restoreKyberos()
+                                            val installed = withContext(Dispatchers.IO) { installer.installIfNeeded() }
+                                            refreshCatalogs()
+                                            installed.firstOrNull()?.let { dir ->
+                                                val info = CartridgeCatalog.inspect(dir)
+                                                activateCartridge(info.path, info.name)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+
+                            if (settingsExpanded) {
+                                SettingsScreen(
+                                    engineSettings = engineSettings,
+                                    onSettingsChanged = { newSettings ->
+                                        val ctxChanged = newSettings.nCtx != engineSettings.nCtx
+                                        engineSettings = newSettings
+                                        val currentPath = modelPath
+                                        if (ctxChanged && currentPath != null) {
+                                            scope.launch { activateModel(currentPath, modelName, newSettings) }
+                                        }
+                                    },
+                                    onClose = { settingsExpanded = false },
+                                    showTokenMonitor = showTokenMonitor,
+                                    onTokenMonitorChanged = { showTokenMonitor = it },
+                                )
+                            }
+
+                            if (showModelSelector) {
+                                ModelsSelectorSheet(
+                                    models = localModels,
+                                    currentModelPath = modelPath,
+                                    onModelSelected = { entry ->
+                                        showModelSelector = false
+                                        scope.launch { activateModel(entry.path, entry.name) }
+                                    },
+                                    onImportLocal = {
+                                        ggufPicker.launch(arrayOf("application/octet-stream", "*/*"))
+                                    },
+                                    onOpenLibrary = { tab = 2 },
+                                    onDismiss = { showModelSelector = false },
+                                )
                             }
                         }
                     }
@@ -247,166 +599,217 @@ fun CartuchoEngramApp() {
 }
 
 @Composable
+private fun navItemColors() = NavigationBarItemDefaults.colors(
+    selectedIconColor = Obsidian,
+    selectedTextColor = Cyan,
+    indicatorColor = Cyan,
+    unselectedIconColor = TextMuted,
+    unselectedTextColor = TextMuted,
+)
+
+@Composable
 fun FirstModelDownloadScreen(
-    onModelLoaded: (String, String) -> Unit,
-    onSkip: () -> Unit
+    manager: ModelDownloadManager,
+    onModelDownloadedAndReady: (String, String) -> Unit,
+    onSkip: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val manager = remember { ModelDownloadManager(context) }
-    val model = manager.catalog.first { it.recommended }
+    val model = remember { manager.catalog.first { it.recommended } }
     val state by manager.state(model).collectAsState()
 
-    Column(modifier = Modifier.fillMaxSize().background(Obsidian).padding(24.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Obsidian)
+            .safeDrawingPadding()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Text("Configuración inicial", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(
-            text = "Tu primer modelo",
-            style = MaterialTheme.typography.titleLarge,
+            text = "Descarga tu primer modelo local",
+            style = MaterialTheme.typography.headlineSmall,
             color = TextMain,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Descarga ${model.name} (~${model.sizeMb} MB) para empezar a chatear localmente.",
+            text = "${model.name} (~${model.sizeMb} MB, d=${model.hiddenSize}) es 100% compatible con el cartucho precargado Kyberos Manual.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
-            modifier = Modifier.padding(bottom = 24.dp)
+            lineHeight = 22.sp,
         )
 
-        when (val s = state) {
-            is ModelDownloadState.NotDownloaded -> {
-                Button(
-                    onClick = { scope.launch(Dispatchers.IO) { manager.download(model) } },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
-                ) {
-                    Text("Descargar Qwen2.5-0.5B-Instruct")
-                }
-            }
-            is ModelDownloadState.Downloading -> {
-                LinearProgressIndicator(
-                    progress = { s.percent / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Cyan
-                )
-                Text("${s.percent}% descargado", color = TextMain)
-            }
-            is ModelDownloadState.Downloaded -> {
-                Text("Descarga completa.", color = Cyan)
-                Button(
-                    onClick = {
-                        scope.launch(Dispatchers.IO) {
-                            val validFile = isValidGgufFile(s.path)
-                            if (validFile == null) {
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "Archivo de modelo inválido o vacío", Toast.LENGTH_LONG).show()
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = CardSurface,
+            border = BorderStroke(1.dp, Border),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (val s = state) {
+                    is ModelDownloadState.NotDownloaded -> {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val path = manager.download(model)
+                                    if (path != null) onModelDownloadedAndReady(path, model.name)
                                 }
-                                return@launch
-                            }
-                            try {
-                                val result: ModelLoadResult = EngramNative.nativeLoadModel(validFile.absolutePath, 4, 1024)
-                                withContext(Dispatchers.Main) {
-                                    if (result.success) {
-                                        onModelLoaded(validFile.absolutePath, model.name)
-                                    } else {
-                                        Toast.makeText(context, "Error al cargar modelo: ${result.message}", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            } catch (e: Throwable) {
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "Fallo nativo al cargar modelo: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
-                                }
-                            }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Descargar ${model.name}", fontWeight = FontWeight.Bold)
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
-                ) {
-                    Text("Cargar modelo y entrar al chat")
-                }
-            }
-            is ModelDownloadState.Loaded -> {
-                Text("Modelo listo.", color = Cyan)
-                Button(
-                    onClick = { onModelLoaded(s.path, model.name) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
-                ) {
-                    Text("Entrar al chat")
-                }
-            }
-            is ModelDownloadState.Error -> {
-                Text(s.message, color = Error)
-                Button(onClick = onSkip, modifier = Modifier.fillMaxWidth()) {
-                    Text("Omitir y entrar al chat (sin modelo)")
+                    }
+
+                    is ModelDownloadState.Downloading -> {
+                        val mb = s.downloadedBytes / (1024 * 1024)
+                        val totalMb = (s.totalBytes / (1024 * 1024)).coerceAtLeast(model.sizeMb.toLong())
+                        LinearProgressIndicator(
+                            progress = { s.percent / 100f },
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                            color = Cyan,
+                            trackColor = Border,
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${s.percent}% · $mb / $totalMb MB", color = TextMain, fontSize = 13.sp)
+                            Text(
+                                text = "Cancelar",
+                                color = ErrorRed,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { manager.cancel(model) },
+                            )
+                        }
+                    }
+
+                    is ModelDownloadState.Downloaded -> {
+                        Text("Descarga completa y verificada (GGUF).", color = Emerald, fontWeight = FontWeight.SemiBold)
+                        Button(
+                            onClick = { onModelDownloadedAndReady(s.path, model.name) },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                        ) {
+                            Text("Cargar modelo y entrar al chat", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    is ModelDownloadState.Loaded -> {
+                        Text("Modelo cargado y listo.", color = Emerald, fontWeight = FontWeight.SemiBold)
+                        Button(
+                            onClick = { onModelDownloadedAndReady(s.path, model.name) },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                        ) {
+                            Text("Entrar al chat", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    is ModelDownloadState.Error -> {
+                        Text(s.message, color = ErrorRed, fontSize = 13.sp)
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val path = manager.download(model)
+                                    if (path != null) onModelDownloadedAndReady(path, model.name)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                        ) {
+                            Text("Reintentar descarga", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-        TextButton(onClick = onSkip) {
-            Text("Omitir por ahora", color = TextMuted)
+        TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Omitir e ir a Biblioteca después", color = TextMuted)
         }
     }
 }
 
 @Composable
 fun HistoryDrawer(
-    history: ChatHistoryManager,
+    chats: List<ChatEntry>,
+    activeChatId: String,
     onChatSelected: (ChatEntry) -> Unit,
     onNewChat: () -> Unit,
-    onDismiss: () -> Unit
+    onDeleteChat: (String) -> Unit,
 ) {
-    val chats by remember { mutableStateOf(history.listChats()) }
-    var search by remember { mutableStateOf("") }
-
-    Column(modifier = Modifier.width(320.dp).background(Surface)) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    Column(
+        modifier = Modifier
+            .width(300.dp)
+            .fillMaxHeight()
+            .background(CardSurface)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Historial",
+                text = "Conversaciones",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextMain,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
-            Spacer(modifier = Modifier.height(8.dp))
             Button(
                 onClick = onNewChat,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Nuevo chat",
-                        tint = Obsidian,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text("Nuevo chat", color = Obsidian)
-                }
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Nuevo chat", fontWeight = FontWeight.Bold)
             }
         }
         HorizontalDivider(color = Border)
 
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            items(chats.filter { it.title.contains(search, ignoreCase = true) }) { entry ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = Surface)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp).clickable {
-                            onChatSelected(entry)
-                        },
-                        verticalAlignment = Alignment.CenterVertically
+        if (chats.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text("Aún no hay chats guardados", color = TextMuted, fontSize = 13.sp)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(chats, key = { it.id }) { entry ->
+                    val selected = entry.id == activeChatId
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) Cyan.copy(alpha = 0.12f) else ElevatedSurface,
+                        border = BorderStroke(1.dp, if (selected) Cyan else Border),
+                        modifier = Modifier.fillMaxWidth().clickable { onChatSelected(entry) },
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(entry.title, style = MaterialTheme.typography.bodyMedium, color = TextMain, maxLines = 1)
-                            Text("${entry.messages.size} mensajes", style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 1)
-                        }
-                        IconButton(onClick = { history.deleteChat(entry.id) }) {
-                            Icon(imageVector = Icons.Default.Delete, contentDescription = "Eliminar chat", tint = Error)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.title,
+                                    color = TextMain,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${entry.messages.size} mensajes",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                            IconButton(onClick = { onDeleteChat(entry.id) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar", tint = ErrorRed)
+                            }
                         }
                     }
                 }
@@ -418,245 +821,521 @@ fun HistoryDrawer(
 @Composable
 fun ChatScreen(
     modelName: String,
-    cartridgeName: String,
-    enabled: Boolean,
-    onEnabled: (Boolean) -> Unit,
     modelPath: String?,
-    onModelSelected: (String, String) -> Unit,
-    onSettings: () -> Unit,
-    onTokenMonitorChanged: (Boolean) -> Unit,
+    modelInfo: ModelInfoSnapshot,
+    isLoadingModel: Boolean,
+    cartridgeName: String,
+    cartridgeEnabled: Boolean,
+    telemetry: TelemetrySnapshot,
+    messages: MutableList<ChatMessage>,
     showTokenMonitor: Boolean,
     engineSettings: EngineSettings,
-    onSettingsChanged: (EngineSettings) -> Unit
+    onOpenDrawer: () -> Unit,
+    onOpenModelSelector: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onToggleCartridge: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onTelemetryUpdated: () -> Unit,
+    onPersistMessages: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf("") }
-    val messages = remember { mutableStateListOf<String>() }
+    val listState = rememberLazyListState()
+    var inputText by remember { mutableStateOf("") }
+    var isGenerating by remember { mutableStateOf(false) }
+    var monitorExpanded by remember { mutableStateOf(false) }
 
-    val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch(Dispatchers.IO) {
-            try {
-                val file = copyUriToPrivate(context, uri, "models")
-                val validFile = isValidGgufFile(file.absolutePath)
-                if (validFile == null) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "No se pudo leer el archivo .gguf seleccionado", Toast.LENGTH_LONG).show()
-                    }
-                    return@launch
-                }
-                val safeCtx = engineSettings.nCtx.coerceIn(512, 2048)
-                val safeThreads = engineSettings.nThreads.coerceIn(1, 8)
-                val result: ModelLoadResult = EngramNative.nativeLoadModel(
-                    validFile.absolutePath,
-                    safeThreads,
-                    safeCtx
-                )
-                withContext(Dispatchers.Main) {
-                    if (result.success) {
-                        onModelSelected(validFile.absolutePath, validFile.nameWithoutExtension)
-                        Toast.makeText(context, "Modelo cargado: ${validFile.nameWithoutExtension}", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, "Error al cargar: ${result.message}", Toast.LENGTH_LONG).show()
-                    }
-                }
-            } catch (e: Throwable) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Error importando modelo: ${e.message ?: "fallo inesperado"}", Toast.LENGTH_LONG).show()
-                }
-            }
+    val quickPrompts = remember {
+        listOf(
+            "¿Cuál es el consumo nominal del Núcleo Kyberos MK-IV?",
+            "¿Cuál es el voltaje y frecuencia principal de Kyberos MK-IV?",
+            "Explícame en 2 líneas qué es una memoria externa para IA.",
+        )
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
         }
     }
 
-    LaunchedEffect(enabled) {
-        EngramNative.nativeSetCartridgeEnabled(enabled)
-    }
+    fun sendPrompt(rawPrompt: String) {
+        val prompt = rawPrompt.trim()
+        if (prompt.isEmpty() || isGenerating) return
+        if (modelPath == null || !modelInfo.loaded) return
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = modelName,
-                style = MaterialTheme.typography.titleMedium,
-                color = TextMain,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f).clickable {
-                    ggufPicker.launch(arrayOf("application/octet-stream", "*/*"))
-                }
-            )
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = "Cambiar modelo",
-                tint = Cyan,
-                modifier = Modifier.size(20.dp)
-            )
-            Switch(checked = enabled, onCheckedChange = onEnabled)
-            IconButton(onClick = onSettings) {
-                Icon(imageVector = Icons.Default.Settings, contentDescription = "Ajustes", tint = Cyan)
-            }
-        }
+        messages.add(ChatMessage("user", prompt, System.currentTimeMillis()))
+        messages.add(ChatMessage("assistant", "", System.currentTimeMillis()))
+        val responseIdx = messages.lastIndex
+        inputText = ""
+        isGenerating = true
 
-        HorizontalDivider(color = Border)
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(messages) { text ->
-                MessageBubble(text, isUser = text.startsWith("Tú:"))
-            }
-        }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = message,
-                onValueChange = { message = it },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(18.dp),
-                placeholder = { Text("Escribe un mensaje", color = TextMuted) },
-                colors = darkTextFieldColors()
-            )
-            Button(
-                onClick = {
-                    val prompt = message.trim()
-                    if (prompt.isNotEmpty() && modelPath != null) {
-                        messages += "Tú: $prompt"
-                        messages += "IA: "
-                        val responseIndex = messages.size - 1
-                        message = ""
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                EngramNative.nativeGenerateStream(
-                                    prompt,
-                                    engineSettings.temperature,
-                                    engineSettings.maxTokens,
-                                    engineSettings.nThreads,
-                                    object : NativeGenerationCallback {
-                                        override fun onToken(piece: String) {
-                                            scope.launch(Dispatchers.Main) {
-                                                val current = messages.getOrElse(responseIndex) { "IA: " }
-                                                messages[responseIndex] = current + piece
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                            if (result.isBlank()) {
-                                messages[responseIndex] = "IA: Modelo no cargado o generación bloqueada"
+        scope.launch {
+            val finalResult = withContext(Dispatchers.IO) {
+                EngramNative.nativeGenerateStream(
+                    prompt,
+                    engineSettings.temperature,
+                    engineSettings.maxTokens,
+                    engineSettings.nThreads,
+                    NativeGenerationCallback { piece ->
+                        scope.launch(Dispatchers.Main) {
+                            if (responseIdx < messages.size) {
+                                val prev = messages[responseIdx]
+                                messages[responseIdx] = prev.copy(text = prev.text + piece)
                             }
                         }
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Send,
-                    contentDescription = "Enviar",
-                    tint = Obsidian,
-                    modifier = Modifier.size(18.dp)
+                    },
                 )
+            }
+            if (responseIdx < messages.size && messages[responseIdx].text.isBlank()) {
+                val fallback = if (finalResult.isNotBlank()) finalResult else "No se generó respuesta (verifica el modelo en Biblioteca)."
+                messages[responseIdx] = messages[responseIdx].copy(text = fallback)
+            }
+            isGenerating = false
+            onTelemetryUpdated()
+            onPersistMessages()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        // Top header bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IconButton(onClick = onOpenDrawer) {
+                Icon(Icons.Rounded.Menu, contentDescription = "Historial", tint = TextMain)
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, if (modelInfo.loaded) Border else Amber.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onOpenModelSelector),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (modelInfo.loaded) Emerald else Amber),
+                    )
+                    Text(
+                        text = if (isLoadingModel) "Cargando modelo..." else modelName,
+                        color = TextMain,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Cyan, modifier = Modifier.size(18.dp))
+                }
+            }
+
+            Switch(
+                checked = cartridgeEnabled,
+                onCheckedChange = onToggleCartridge,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Obsidian,
+                    checkedTrackColor = Cyan,
+                    uncheckedThumbColor = TextMuted,
+                    uncheckedTrackColor = Border,
+                ),
+            )
+
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Rounded.Tune, contentDescription = "Ajustes", tint = Cyan)
             }
         }
 
+        // Live Cartridge & Telemetry status pill (clearly proves cartridge load/compatibility/hits!)
         if (showTokenMonitor) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "n_ctx=${engineSettings.nCtx} · temp=${String.format("%.1f", engineSettings.temperature)} · maxTok=${engineSettings.maxTokens} · hilos=${engineSettings.nThreads}",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            Spacer(Modifier.height(6.dp))
+            val statusColor = when {
+                !telemetry.cartridgeLoaded -> TextMuted
+                !cartridgeEnabled -> TextMuted
+                modelInfo.loaded && !telemetry.cartridgeCompatible -> Amber
+                else -> Cyan
+            }
+            val statusLabel = when {
+                !telemetry.cartridgeLoaded -> "Sin cartucho cargado"
+                !cartridgeEnabled -> "$cartridgeName · OFF (${telemetry.cartridgeNumVectors} vecs)"
+                modelInfo.loaded && !telemetry.cartridgeCompatible ->
+                    "$cartridgeName · Incompatible (d=${telemetry.cartridgeHiddenSize} vs modelo d=${modelInfo.nEmbd})"
+                else ->
+                    "$cartridgeName · ON · ${telemetry.cartridgeNumVectors} vecs · hits ${telemetry.hits} · g_t=${String.format("%.2f", telemetry.lastGate)}"
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { monitorExpanded = !monitorExpanded },
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = statusColor, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = statusLabel,
+                            color = statusColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = if (monitorExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    if (monitorExpanded) {
+                        Spacer(Modifier.height(6.dp))
+                        HorizontalDivider(color = Border)
+                        Spacer(Modifier.height(6.dp))
+                        val mappedKb = telemetry.mappedBytes / 1024
+                        Text(
+                            text = "Velocidad: ${String.format("%.1f", telemetry.tokensPerSec)} tok/s · " +
+                                "Ctx: ${telemetry.ctxUsed}/${if (telemetry.ctxMax > 0) telemetry.ctxMax else engineSettings.nCtx}\n" +
+                                "Flash hits: ${telemetry.hits} · misses: ${telemetry.misses} · sim: ${String.format("%.3f", telemetry.lastSim)} · " +
+                                "lookup: ${String.format("%.0f", telemetry.lookupUs)} µs · mmap: $mappedKb KB",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isLoadingModel) {
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Cyan, trackColor = Border)
+        }
+
+        // Actionable banner when no model is loaded
+        if (!modelInfo.loaded && !isLoadingModel) {
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Amber.copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, Amber.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = Amber)
+                    Column(Modifier.weight(1f)) {
+                        Text("No hay modelo local activo", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Descarga o importa un .gguf en Biblioteca para chatear.", color = TextMuted, fontSize = 12.sp)
+                    }
+                    TextButton(onClick = onOpenLibrary) {
+                        Text("Biblioteca", color = Cyan, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Message list or empty state with quick prompt chips
+        if (messages.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(Icons.Rounded.Memory, contentDescription = null, tint = Cyan, modifier = Modifier.size(40.dp))
+                Spacer(Modifier.height(10.dp))
+                Text("Cartucho IA · Inferencia 100% Local", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(
+                    "Prueba preguntas con el switch del cartucho ON y OFF para comparar.",
+                    color = TextMuted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+                )
+                quickPrompts.forEach { sample ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, Border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clickable(enabled = modelInfo.loaded && !isGenerating) { sendPrompt(sample) },
+                    ) {
+                        Text(
+                            text = sample,
+                            color = if (modelInfo.loaded) TextMain else TextMuted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 6.dp),
+            ) {
+                items(messages) { msg ->
+                    MessageBubble(msg)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Composer row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(20.dp),
+                maxLines = 4,
+                placeholder = {
+                    Text(
+                        if (modelInfo.loaded) "Escribe un mensaje..." else "Carga un modelo en Biblioteca...",
+                        color = TextMuted,
+                    )
+                },
+                colors = darkTextFieldColors(),
             )
+
+            if (isGenerating) {
+                FilledIconButton(
+                    onClick = { EngramNative.nativeStopGeneration() },
+                    modifier = Modifier.size(50.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = ErrorRed, contentColor = TextMain),
+                ) {
+                    Icon(Icons.Rounded.Stop, contentDescription = "Detener")
+                }
+            } else {
+                FilledIconButton(
+                    onClick = { sendPrompt(inputText) },
+                    enabled = inputText.isNotBlank() && modelInfo.loaded && !isLoadingModel,
+                    modifier = Modifier.size(50.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Cyan,
+                        contentColor = Obsidian,
+                        disabledContainerColor = Border,
+                        disabledContentColor = TextMuted,
+                    ),
+                ) {
+                    Icon(Icons.Rounded.Send, contentDescription = "Enviar")
+                }
+            }
         }
     }
 }
 
 @Composable
-fun MessageBubble(text: String, isUser: Boolean = false) {
-    val displayText = if (isUser) text.removePrefix("Tú: ") else text.removePrefix("IA: ")
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (isUser) Color(0xFF1F2633) else Surface,
-        border = BorderStroke(1.dp, Border),
-        modifier = Modifier.fillMaxWidth()
+fun MessageBubble(msg: ChatMessage) {
+    val isUser = msg.role == "user"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Text(displayText, color = TextMain, fontSize = 15.sp)
+        Surface(
+            shape = RoundedCornerShape(
+                topStart = 16.dp,
+                topEnd = 16.dp,
+                bottomStart = if (isUser) 16.dp else 4.dp,
+                bottomEnd = if (isUser) 4.dp else 16.dp,
+            ),
+            color = if (isUser) ElevatedSurface else CardSurface,
+            border = BorderStroke(1.dp, if (isUser) Cyan.copy(alpha = 0.35f) else Border),
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(
+                    text = if (isUser) "Tú" else "Cartucho IA",
+                    color = if (isUser) Cyan else TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = msg.text.ifEmpty { "Generando..." },
+                    color = TextMain,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                )
+            }
         }
     }
 }
 
 @Composable
-fun ForgeScreen(modelName: String, modelPath: String?, onCartuchoReady: (String, String) -> Unit) {
+fun ForgeScreen(
+    modelName: String,
+    modelPath: String?,
+    modelInfo: ModelInfoSnapshot,
+    onOpenLibrary: () -> Unit,
+    onCartuchoReady: (String, String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var documentText by remember { mutableStateOf("") }
     var documentName by remember { mutableStateOf("Ningún documento seleccionado") }
-    var cartuchoName by remember { mutableStateOf("manual") }
-    var status by remember { mutableStateOf("Selecciona documento y modelo") }
-    var hiddenSize by remember { mutableStateOf(0) }
-    var vocabSize by remember { mutableStateOf(0) }
-
-    LaunchedEffect(modelName) {
-        try {
-            val info = JSONObject(EngramNative.nativeGetModelInfo())
-            hiddenSize = info.optInt("n_embd", 0)
-            vocabSize = info.optInt("vocab_size", 0)
-        } catch (_: Exception) {
-            hiddenSize = 0
-            vocabSize = 0
-        }
-    }
+    var cartuchoName by remember { mutableStateOf("mi_manual") }
+    var status by remember { mutableStateOf("Selecciona un documento .txt, .md o .pdf para compilar un cartucho.") }
+    var isBuilding by remember { mutableStateOf(false) }
 
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                val copied = copyUriToPrivate(context, uri, "documents")
-                val text = extractDocumentText(context, uri, copied)
-                documentText = text
-                documentName = copied.name
-                status = "Documento listo: ${copied.name}"
+            scope.launch {
+                status = "Leyendo documento..."
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val copied = copyUriToPrivate(context, uri, "documents")
+                        val text = extractDocumentText(copied)
+                        copied.name to text
+                    }
+                }
+                res.onSuccess { (name, text) ->
+                    documentName = name
+                    documentText = text
+                    status = "Documento listo: $name (${text.length} caracteres)"
+                }.onFailure { err ->
+                    status = "Error al leer documento: ${err.message}"
+                }
             }
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Forja", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextMain)
-        ForgeStep("1", "Seleccionar documento", documentName)
-        Button(
-            onClick = { documentPicker.launch(arrayOf("text/plain", "text/markdown", "application/pdf")) },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Seleccionar .txt .md o .pdf") }
-        ForgeStep("2", "Modelo objetivo", if (hiddenSize > 0) "$modelName · d=$hiddenSize · vocab=$vocabSize" else modelName)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("Forja de Cartuchos", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextMain)
+        Text(
+            "Compila documentos locales en cartuchos .engram compatibles con el modelo actualmente cargado.",
+            color = TextMuted,
+            fontSize = 13.sp,
+        )
+
+        ForgeStep("1", "Documento fuente", documentName)
+        OutlinedButton(
+            onClick = { documentPicker.launch(arrayOf("text/plain", "text/markdown", "application/pdf", "*/*")) },
+            modifier = Modifier.fillMaxWidth(),
+            border = BorderStroke(1.dp, Border),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextMain),
+        ) {
+            Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Seleccionar .txt, .md o .pdf")
+        }
+
+        ForgeStep(
+            "2",
+            "Modelo objetivo",
+            if (modelInfo.loaded) "$modelName · d=${modelInfo.nEmbd} · vocab=${modelInfo.vocabSize}" else "Sin modelo cargado",
+        )
+        if (!modelInfo.loaded) {
+            TextButton(onClick = onOpenLibrary) {
+                Text("Ir a Biblioteca para cargar un modelo .gguf", color = Cyan)
+            }
+        }
+
         OutlinedTextField(
             value = cartuchoName,
             onValueChange = { cartuchoName = it },
-            label = { Text("Nombre del cartucho") },
-            modifier = Modifier.fillMaxWidth()
+            label = { Text("Nombre del cartucho", color = TextMuted) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = darkTextFieldColors(),
         )
-        Text(status, color = TextMuted, fontSize = 13.sp)
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = CardSurface,
+            border = BorderStroke(1.dp, Border),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(status, color = TextMuted, fontSize = 13.sp)
+                if (isBuilding) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Cyan, trackColor = Border)
+                }
+            }
+        }
 
         Button(
             onClick = {
-                val loadedModel = modelPath
-                if (loadedModel == null) { status = "Primero carga un .gguf en Biblioteca"; return@Button }
-                if (documentText.isBlank()) { status = "Selecciona un documento válido"; return@Button }
+                if (modelPath == null || !modelInfo.loaded) {
+                    status = "Primero carga un modelo .gguf en Biblioteca."
+                    return@Button
+                }
+                if (documentText.isBlank()) {
+                    status = "Selecciona un documento válido con texto."
+                    return@Button
+                }
+                val safeName = cartuchoName.trim().ifEmpty { "cartucho" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                isBuilding = true
+                status = "Compilando cartucho $safeName.engram en el dispositivo..."
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        val dir = File(context.filesDir, "engram/$cartuchoName.engram").absolutePath
-                        EngramNative.nativeBuildCartridge(documentText, dir, modelName, hiddenSize, vocabSize)
-                        dir
+                    val dir = File(CartridgeCatalog.engramRoot(context), "$safeName.engram").absolutePath
+                    val ok = withContext(Dispatchers.IO) {
+                        EngramNative.nativeBuildCartridge(
+                            documentText,
+                            dir,
+                            modelName,
+                            modelInfo.nEmbd,
+                            modelInfo.vocabSize,
+                        )
                     }
-                    onCartuchoReady(result, cartuchoName)
-                    status = "Cartucho creado: $cartuchoName.engram"
+                    isBuilding = false
+                    if (ok) {
+                        status = "Cartucho compilado y activado: $safeName.engram"
+                        onCartuchoReady(dir, safeName)
+                    } else {
+                        status = "No se pudo compilar el cartucho (verifica que el texto tenga al menos 4 tokens y que el modelo esté cargado)."
+                    }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
+            enabled = !isBuilding && modelInfo.loaded && documentText.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Cyan,
+                contentColor = Obsidian,
+                disabledContainerColor = Border,
+                disabledContentColor = TextMuted,
+            ),
         ) {
-            Text("Compilar Cartucho .engram")
+            Text(if (isBuilding) "Compilando..." else "Compilar Cartucho .engram", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -665,14 +1344,23 @@ fun ForgeScreen(modelName: String, modelPath: String?, onCartuchoReady: (String,
 fun ForgeStep(number: String, title: String, detail: String) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Surface,
-        border = BorderStroke(1.dp, Border)
+        color = CardSurface,
+        border = BorderStroke(1.dp, Border),
     ) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(number, color = Cyan, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(28.dp).clip(CircleShape).background(Cyan.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(number, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
             Column {
-                Text(title, color = TextMain, fontWeight = FontWeight.Bold)
-                Text(detail, color = TextMuted, fontSize = 13.sp)
+                Text(title, color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(detail, color = TextMuted, fontSize = 12.sp)
             }
         }
     }
@@ -680,165 +1368,236 @@ fun ForgeStep(number: String, title: String, detail: String) {
 
 @Composable
 fun LibraryScreen(
-    modelName: String,
-    modelPath: String?,
-    cartridgeName: String,
-    cartridgePath: String?,
-    onModel: (String, String) -> Unit,
-    onCartridge: (String, String) -> Unit,
-    onDismissKyberos: () -> Unit,
+    downloadManager: ModelDownloadManager,
+    localModels: List<LocalModelEntry>,
+    localCartridges: List<LocalCartridgeEntry>,
+    activeModelPath: String?,
+    modelInfo: ModelInfoSnapshot,
+    activeCartridgePath: String?,
+    isLoadingModel: Boolean,
+    isKyberosDismissed: Boolean,
+    onDownloadAndActivate: (RecommendedModel) -> Unit,
+    onActivateModel: (String, String) -> Unit,
+    onDeleteModel: (String) -> Unit,
+    onImportLocalGguf: () -> Unit,
+    onActivateCartridge: (LocalCartridgeEntry) -> Unit,
+    onDeleteCartridge: (LocalCartridgeEntry) -> Unit,
+    onImportEngramTree: (Uri) -> Unit,
     onRestoreKyberos: () -> Unit,
-    isKyberosDismissed: Boolean
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val engramPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) onImportEngramTree(uri)
+    }
 
-    val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch(Dispatchers.IO) {
-            try {
-                val file = copyUriToPrivate(context, uri, "models")
-                val validFile = isValidGgufFile(file.absolutePath)
-                if (validFile == null) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "El archivo .gguf está vacío o no es accesible", Toast.LENGTH_LONG).show()
-                    }
-                    return@launch
-                }
-                val result: ModelLoadResult = EngramNative.nativeLoadModel(validFile.absolutePath, 4, 1024)
-                withContext(Dispatchers.Main) {
-                    if (result.success) {
-                        onModel(validFile.absolutePath, validFile.nameWithoutExtension)
-                        Toast.makeText(context, "Modelo listo: ${validFile.nameWithoutExtension}", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, "No se pudo cargar el modelo: ${result.message}", Toast.LENGTH_LONG).show()
-                    }
-                }
-            } catch (e: Throwable) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Fallo al importar .gguf: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
+    val catalogFileNames = remember(downloadManager) { downloadManager.catalog.map { it.fileName }.toSet() }
+    val customImportedModels = remember(localModels, catalogFileNames) {
+        localModels.filter { File(it.path).name !in catalogFileNames }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Text("Biblioteca", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextMain)
+            Text(
+                "Gestiona tus modelos locales (.gguf) y cartuchos de memoria (.engram).",
+                color = TextMuted,
+                fontSize = 13.sp,
+            )
+        }
+
+        if (isLoadingModel) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Cyan, trackColor = Border)
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Modelos recomendados", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                TextButton(onClick = onImportLocalGguf) {
+                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Importar .gguf", color = Cyan, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-    }
 
-    val engramPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            val dir = copyEngramTreeToPrivate(context, uri)
-            val loaded = EngramNative.nativeLoadCartridge(dir)
-            if (loaded) onCartridge(dir, File(dir).nameWithoutExtension)
+        items(downloadManager.catalog, key = { it.fileName }) { model ->
+            val state by downloadManager.state(model).collectAsState()
+            ModelCatalogCard(
+                model = model,
+                state = state,
+                isActive = activeModelPath != null && File(activeModelPath).name == model.fileName,
+                onDownload = { onDownloadAndActivate(model) },
+                onUse = { path -> onActivateModel(path, model.name) },
+                onDelete = {
+                    val path = File(downloadManager.modelsDir(), model.fileName).absolutePath
+                    onDeleteModel(path)
+                },
+                onCancel = { downloadManager.cancel(model) },
+            )
         }
-    }
 
-    val downloadManager = remember { ModelDownloadManager(context) }
+        if (customImportedModels.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(4.dp))
+                Text("Modelos importados localmente", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+            items(customImportedModels, key = { it.path }) { entry ->
+                val isActive = entry.path == activeModelPath
+                val sizeMb = entry.sizeBytes / (1024 * 1024)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, if (isActive) Cyan else Border),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.name, color = TextMain, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("$sizeMb MB · GGUF local", color = TextMuted, fontSize = 12.sp)
+                        }
+                        if (isActive) {
+                            StatusBadge("Activo", Emerald)
+                        } else {
+                            Button(
+                                onClick = { onActivateModel(entry.path, entry.name) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                            ) { Text("Usar", fontWeight = FontWeight.Bold) }
+                        }
+                        IconButton(onClick = { onDeleteModel(entry.path) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar", tint = ErrorRed)
+                        }
+                    }
+                }
+            }
+        }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Biblioteca", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextMain)
+        item {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Cartuchos .engram", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                TextButton(onClick = { engramPicker.launch(null) }) {
+                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Importar carpeta", color = Cyan, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
 
-        Text("Catálogo recomendado", color = TextMain, fontWeight = FontWeight.Bold)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(downloadManager.catalog) { model ->
-                val state by downloadManager.state(model).collectAsState()
-                ModelCatalogCard(
-                    model,
-                    state,
-                    onDownload = { scope.launch(Dispatchers.IO) { downloadManager.download(model) } },
-                    onUse = { path ->
-                        scope.launch(Dispatchers.IO) {
-                            val validFile = isValidGgufFile(path)
-                            if (validFile == null) {
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "Modelo no encontrado en almacenamiento", Toast.LENGTH_LONG).show()
-                                }
-                                return@launch
-                            }
-                            try {
-                                val result: ModelLoadResult = EngramNative.nativeLoadModel(validFile.absolutePath, 4, 1024)
-                                withContext(Dispatchers.Main) {
-                                    if (result.success) {
-                                        onModel(validFile.absolutePath, model.name)
-                                        Toast.makeText(context, "Activo: ${model.name}", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        Toast.makeText(context, "Error al activar modelo: ${result.message}", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            } catch (e: Throwable) {
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "Error nativo al usar modelo: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
-                                }
+        if (localCartridges.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, Border),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("No hay cartuchos instalados.", color = TextMuted, fontSize = 13.sp)
+                        if (isKyberosDismissed) {
+                            OutlinedButton(onClick = onRestoreKyberos, border = BorderStroke(1.dp, Cyan)) {
+                                Icon(Icons.Rounded.Restore, contentDescription = null, tint = Cyan)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Restaurar Kyberos Manual", color = Cyan)
                             }
                         }
-                    },
-                    onDelete = { downloadManager.delete(model) },
-                    onCancel = { downloadManager.cancel(model) }
-                )
-            }
-        }
-
-        Button(onClick = { ggufPicker.launch(arrayOf("application/octet-stream", "*/*")) }) {
-            Text("+ Importar .gguf local")
-        }
-
-        Text("Cartuchos", color = TextMain, fontWeight = FontWeight.Bold)
-        LibraryCard("Kyberos Manual", "Predeterminado · ejemplo explicativo", !isKyberosDismissed)
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!isKyberosDismissed) {
-                Button(
-                    onClick = onDismissKyberos,
-                    colors = ButtonDefaults.buttonColors(containerColor = Error, contentColor = TextMain)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Ocultar Kyberos",
-                        tint = TextMain,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Ocultar Kyberos", color = TextMain)
-                }
-            } else {
-                Button(
-                    onClick = onRestoreKyberos,
-                    colors = ButtonDefaults.buttonColors(containerColor = Border, contentColor = TextMain)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Restore,
-                        contentDescription = "Restaurar Kyberos",
-                        tint = TextMain,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Restaurar Kyberos", color = TextMain)
+                    }
                 }
             }
+        } else {
+            items(localCartridges, key = { it.path }) { cart ->
+                val isActive = cart.path == activeCartridgePath
+                val compatible = !modelInfo.loaded || cart.hiddenSize == modelInfo.nEmbd
+                val kb = (cart.sizeBytes / 1024).coerceAtLeast(1)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, if (isActive) Cyan else Border),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(cart.name, color = TextMain, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "d=${cart.hiddenSize} · ${cart.numVectors} vectores · $kb KB",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                            if (compatible) {
+                                StatusBadge(if (isActive) "Activo" else "Compatible", if (isActive) Emerald else Cyan)
+                            } else {
+                                StatusBadge("d=${cart.hiddenSize} != ${modelInfo.nEmbd}", Amber)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!isActive) {
+                                Button(
+                                    onClick = { onActivateCartridge(cart) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                                ) { Text("Activar", fontWeight = FontWeight.Bold) }
+                            }
+                            TextButton(onClick = { onDeleteCartridge(cart) }) {
+                                Text("Eliminar", color = ErrorRed)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isKyberosDismissed) {
+                item {
+                    OutlinedButton(
+                        onClick = onRestoreKyberos,
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, Border),
+                    ) {
+                        Icon(Icons.Rounded.Restore, contentDescription = null, tint = Cyan)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Restaurar Kyberos Manual", color = TextMain)
+                    }
+                }
+            }
         }
-
-        Text(
-            text = "Un cartucho .engram es un índice de vectores semánticos construido desde un documento de texto. " +
-                "Kyberos Manual es el ejemplo predeterminado que muestra cómo funciona la memoria Flash del cartucho.",
-            style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-
-        Button(onClick = { engramPicker.launch(null) }) { Text("+ Importar .engram") }
     }
 }
 
 @Composable
-fun LibraryCard(title: String, detail: String, compatible: Boolean) {
+fun StatusBadge(text: String, color: Color) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Surface,
-        border = BorderStroke(1.dp, Border)
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
     ) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text(title, color = TextMain, fontWeight = FontWeight.Bold)
-                Text(detail, color = TextMuted, fontSize = 13.sp)
-            }
-            Text(if (compatible) "Cargado" else "Oculto", color = if (compatible) Cyan else Error, fontSize = 12.sp)
-        }
+        Text(
+            text = text,
+            color = color,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -846,99 +1605,99 @@ fun LibraryCard(title: String, detail: String, compatible: Boolean) {
 fun ModelCatalogCard(
     model: RecommendedModel,
     state: ModelDownloadState,
+    isActive: Boolean,
     onDownload: () -> Unit,
     onUse: (String) -> Unit,
     onDelete: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Surface,
-        border = BorderStroke(1.dp, Border)
+        color = CardSurface,
+        border = BorderStroke(1.dp, if (isActive) Cyan else Border),
     ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text(model.name, color = TextMain, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(model.name, color = TextMain, fontWeight = FontWeight.Bold)
+                        if (model.recommended) StatusBadge("Recomendado", Cyan)
+                    }
                     Text(
-                        "~${model.sizeMb} MB · d=${model.hiddenSize}${if (model.recommended) " · recomendado" else ""}",
+                        "~${model.sizeMb} MB · hidden_size=${model.hiddenSize}",
                         color = TextMuted,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
                     )
                 }
                 if (state is ModelDownloadState.Loaded || state is ModelDownloadState.Downloaded) {
-                    TextButton(onClick = onDelete) { Text("Eliminar", color = Error) }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar", tint = ErrorRed)
+                    }
                 }
             }
 
             when (val s = state) {
                 is ModelDownloadState.NotDownloaded -> Button(
                     onClick = onDownload,
-                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
-                ) { Text("Descargar") }
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Descargar", fontWeight = FontWeight.Bold)
+                }
+
                 is ModelDownloadState.Downloading -> {
                     val mb = s.downloadedBytes / (1024 * 1024)
+                    val totalMb = (s.totalBytes / (1024 * 1024)).coerceAtLeast(model.sizeMb.toLong())
                     LinearProgressIndicator(
                         progress = { s.percent / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Cyan
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        color = Cyan,
+                        trackColor = Border,
                     )
-                    Text("${s.percent}% · $mb MB descargados", color = TextMuted, fontSize = 12.sp)
-                    TextButton(onClick = onCancel) { Text("Cancelar", color = Error) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${s.percent}% · $mb / $totalMb MB", color = TextMuted, fontSize = 12.sp)
+                        TextButton(onClick = onCancel) { Text("Cancelar", color = ErrorRed) }
+                    }
                 }
-                is ModelDownloadState.Downloaded -> Button(
-                    onClick = { onUse(s.path) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
-                ) { Text("Usar") }
-                is ModelDownloadState.Loaded -> Button(
-                    onClick = {},
-                    enabled = false,
-                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
-                ) { Text("Activo") }
-                is ModelDownloadState.Error -> Text(s.message, color = Error, fontSize = 12.sp)
+
+                is ModelDownloadState.Downloaded -> {
+                    if (isActive) {
+                        StatusBadge("Activo en memoria", Emerald)
+                    } else {
+                        Button(
+                            onClick = { onUse(s.path) },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                        ) { Text("Cargar modelo", fontWeight = FontWeight.Bold) }
+                    }
+                }
+
+                is ModelDownloadState.Loaded -> StatusBadge("Activo en memoria", Emerald)
+
+                is ModelDownloadState.Error -> {
+                    Text(s.message, color = ErrorRed, fontSize = 12.sp)
+                    Button(
+                        onClick = onDownload,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                    ) { Text("Reintentar", fontWeight = FontWeight.Bold) }
+                }
             }
         }
-    }
-}
-
-@Composable
-fun Pill(text: String) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = Surface,
-        border = BorderStroke(1.dp, Border)
-    ) {
-        Text(text, color = TextMain, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
     }
 }
 
 @Composable
 fun darkTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Cyan, unfocusedBorderColor = Border,
-    focusedTextColor = TextMain, unfocusedTextColor = TextMain, cursorColor = Cyan
+    focusedBorderColor = Cyan,
+    unfocusedBorderColor = Border,
+    focusedTextColor = TextMain,
+    unfocusedTextColor = TextMain,
+    cursorColor = Cyan,
 )
-
-private fun copyEngramTreeToPrivate(context: Context, treeUri: Uri): String {
-    val out = File(context.filesDir, "engram/imported_${System.currentTimeMillis()}.engram")
-    out.mkdirs()
-    val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, treeUri) ?: return out.absolutePath
-    for (child in root.listFiles()) {
-        val fileName = child.name ?: continue
-        val target = File(out, fileName)
-        if (!child.isDirectory) context.contentResolver.openInputStream(child.uri)?.use { input ->
-            FileOutputStream(target).use { output -> input.copyTo(output) }
-        }
-    }
-    return out.absolutePath
-}
-
-private fun extractDocumentText(context: Context, uri: Uri, copied: File): String {
-    val name = copied.name.lowercase()
-    return if (name.endsWith(".pdf")) {
-        copied.inputStream().use { input ->
-            com.tom_roush.pdfbox.pdmodel.PDDocument.load(input).use { document ->
-                com.tom_roush.pdfbox.text.PDFTextStripper().getText(document)
-            }
-        }
-    } else copied.readText()
-}

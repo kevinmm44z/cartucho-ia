@@ -13,8 +13,68 @@
 #include <sys/stat.h>
 
 static uint16_t float_to_half(float f);
-
 static bool eval_callback(ggml_tensor* tensor, bool ask, void* user_data);
+
+// Returns how many leading bytes of `buf` form complete, valid UTF-8 sequences.
+// Invalid lone bytes are skipped/replaced so JNI NewStringUTF never aborts.
+static size_t utf8_complete_prefix_len(const std::string& buf) {
+    size_t i = 0;
+    const size_t n = buf.size();
+    while (i < n) {
+        unsigned char c = static_cast<unsigned char>(buf[i]);
+        size_t need = 0;
+        if (c < 0x80) {
+            need = 1;
+        } else if ((c & 0xE0) == 0xC0) {
+            need = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            need = 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            need = 4;
+        } else {
+            // Stray continuation byte; advance by 1 so we don't stall
+            ++i;
+            continue;
+        }
+        if (i + need > n) {
+            break; // Wait for remaining bytes from next token
+        }
+        i += need;
+    }
+    return i;
+}
+
+static std::string sanitize_utf8(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    size_t i = 0;
+    const size_t n = in.size();
+    while (i < n) {
+        unsigned char c = static_cast<unsigned char>(in[i]);
+        if (c < 0x80) {
+            out.push_back(static_cast<char>(c));
+            ++i;
+        } else if ((c & 0xE0) == 0xC0 && i + 1 < n &&
+                   (static_cast<unsigned char>(in[i + 1]) & 0xC0) == 0x80) {
+            out.append(in, i, 2);
+            i += 2;
+        } else if ((c & 0xF0) == 0xE0 && i + 2 < n &&
+                   (static_cast<unsigned char>(in[i + 1]) & 0xC0) == 0x80 &&
+                   (static_cast<unsigned char>(in[i + 2]) & 0xC0) == 0x80) {
+            out.append(in, i, 3);
+            i += 3;
+        } else if ((c & 0xF8) == 0xF0 && i + 3 < n &&
+                   (static_cast<unsigned char>(in[i + 1]) & 0xC0) == 0x80 &&
+                   (static_cast<unsigned char>(in[i + 2]) & 0xC0) == 0x80 &&
+                   (static_cast<unsigned char>(in[i + 3]) & 0xC0) == 0x80) {
+            out.append(in, i, 4);
+            i += 4;
+        } else {
+            ++i;
+        }
+    }
+    return out;
+}
 
 LLamaEngine::~LLamaEngine() {
     unloadModel();
@@ -29,8 +89,20 @@ const std::string& LLamaEngine::lastError() const {
 }
 
 bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) {
-    unloadModel();
+    std::lock_guard<std::mutex> lock(mutex_);
+    stop_requested_.store(false);
+
+    if (sampler_) { llama_sampler_free(sampler_); sampler_ = nullptr; }
+    if (context_) { llama_free(context_); context_ = nullptr; }
+    if (model_) { llama_model_free(model_); model_ = nullptr; }
+    info_ = LlamaModelInfo{};
     last_error_.clear();
+
+    struct stat st{};
+    if (stat(path.c_str(), &st) != 0 || st.st_size < 64) {
+        fail("El archivo GGUF no existe o está incompleto: " + path);
+        return false;
+    }
 
     llama_backend_init();
 
@@ -40,16 +112,19 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
 
     model_ = llama_model_load_from_file(path.c_str(), model_params);
     if (!model_) {
-        fail("no se pudo cargar el modelo: " + path);
+        fail("No se pudo cargar el modelo GGUF (formato inválido o RAM insuficiente): " + path);
         return false;
     }
 
+    const int safe_threads = std::max(1, nThreads);
+    const int safe_ctx = std::max(512, ctxSize);
+
     llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = static_cast<uint32_t>(ctxSize);
+    ctx_params.n_ctx = static_cast<uint32_t>(safe_ctx);
     ctx_params.n_batch = 512;
     ctx_params.n_ubatch = 512;
-    ctx_params.n_threads = nThreads;
-    ctx_params.n_threads_batch = nThreads;
+    ctx_params.n_threads = safe_threads;
+    ctx_params.n_threads_batch = safe_threads;
     ctx_params.embeddings = false;
     ctx_params.cb_eval = eval_callback;
     ctx_params.cb_eval_user_data = this;
@@ -58,15 +133,17 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
     if (!context_) {
         llama_model_free(model_);
         model_ = nullptr;
-        fail("no se pudo inicializar el contexto: " + path);
+        fail("No se pudo inicializar el contexto (prueba reducir n_ctx a 1024): " + path);
         return false;
     }
-    llama_set_n_threads(context_, nThreads, nThreads);
+    llama_set_n_threads(context_, safe_threads, safe_threads);
 
     info_.path = path;
     info_.n_embd = llama_model_n_embd(model_);
     const llama_vocab* vocab = llama_model_get_vocab(model_);
     info_.vocab_size = llama_vocab_n_tokens(vocab);
+    info_.n_ctx = static_cast<int>(llama_n_ctx(context_));
+    ctx_max_ = static_cast<uint64_t>(info_.n_ctx);
 
     llama_sampler_chain_params smpl_params = llama_sampler_chain_default_params();
     sampler_ = llama_sampler_chain_init(smpl_params);
@@ -76,6 +153,8 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
 }
 
 void LLamaEngine::unloadModel() {
+    stop_requested_.store(true);
+    std::lock_guard<std::mutex> lock(mutex_);
     if (sampler_) {
         llama_sampler_free(sampler_);
         sampler_ = nullptr;
@@ -92,36 +171,50 @@ void LLamaEngine::unloadModel() {
 }
 
 bool LLamaEngine::loadCartridge(const std::string& dir) {
+    std::lock_guard<std::mutex> lock(mutex_);
     return reader_.open(dir);
 }
 
 void LLamaEngine::unloadCartridge() {
+    std::lock_guard<std::mutex> lock(mutex_);
     reader_.close();
 }
 
 void LLamaEngine::setCartridgeEnabled(bool enabled) {
+    std::lock_guard<std::mutex> lock(mutex_);
     cartridge_enabled_ = enabled;
+}
+
+void LLamaEngine::requestStop() {
+    stop_requested_.store(true);
+}
+
+bool LLamaEngine::isCartridgeEnabled() const {
+    return cartridge_enabled_;
+}
+
+bool LLamaEngine::isCartridgeCompatible() const {
+    return reader_.is_open() && info_.n_embd > 0 && reader_.compatible(info_.n_embd);
 }
 
 bool eval_callback(ggml_tensor* tensor, bool ask, void* user_data) {
     if (ask || !tensor || !user_data || !tensor->data) return true;
 
     LLamaEngine* engine = static_cast<LLamaEngine*>(user_data);
-    if (!engine->isCartridgeEnabled()) return true;
+    if (!engine->isCartridgeEnabled() || !engine->isCartridgeCompatible()) return true;
 
     const char* name = tensor->name;
     if (!name) return true;
 
-    bool likely_output = std::strstr(name, "output_norm") != nullptr
-        || std::strstr(name, "blk.") != nullptr;
-    if (!likely_output) return true;
+    // CRITICAL FIX: Only inject on the final normalized hidden state right before lm_head,
+    // NEVER on intermediate blk.* tensors (which previously corrupted every Transformer layer).
+    const bool is_final_norm =
+        std::strcmp(name, "result_norm") == 0 ||
+        std::strcmp(name, "output_norm") == 0;
+    if (!is_final_norm) return true;
 
     engine->applyResidualToTensor(tensor);
     return true;
-}
-
-bool LLamaEngine::isCartridgeEnabled() const {
-    return cartridge_enabled_;
 }
 
 void LLamaEngine::applyResidualToTensor(ggml_tensor* tensor) {
@@ -133,77 +226,144 @@ void LLamaEngine::applyResidualToTensor(ggml_tensor* tensor) {
     if (ne0 != info_.n_embd || ne1 <= 0) return;
 
     float* values = reinterpret_cast<float*>(tensor->data);
-    std::vector<int> ids = current_ids_;
+    float* last = values + (ne1 - 1) * ne0;
+
     std::vector<float> residual(info_.n_embd, 0.0f);
-    double sim=0.0, gate=0.0;
+    double sim = 0.0, gate = 0.0;
 
-    if (!reader_.lookup(ids, values + (ne1-1)*ne0, residual, sim, gate)) return;
+    if (!reader_.lookup(current_ids_, last, residual, sim, gate)) return;
 
-    float* last = values + (ne1-1)*ne0;
-    for (int i=0;i<info_.n_embd;++i) {
-        last[i] += static_cast<float>(gate) * residual[i];
+    const float g = static_cast<float>(gate);
+    for (int i = 0; i < info_.n_embd; ++i) {
+        last[i] += g * residual[i];
     }
+}
+
+std::string LLamaEngine::formatPromptWithTemplate(const std::string& userPrompt) const {
+    if (!model_) return userPrompt;
+
+    // If caller already provided an explicit chat-formatted prompt, pass it through unchanged
+    if (userPrompt.find("<|im_start|>") != std::string::npos ||
+        userPrompt.find("<|start_header_id|>") != std::string::npos) {
+        return userPrompt;
+    }
+
+    const char* tmpl = llama_model_chat_template(model_);
+    llama_chat_message msgs[2] = {
+        {"system", "Eres un asistente útil, claro y conciso. Responde en el mismo idioma del usuario."},
+        {"user", userPrompt.c_str()}
+    };
+
+    if (tmpl && tmpl[0] != '\0') {
+        std::vector<char> formatted(userPrompt.size() * 2 + 512);
+        int32_t res = llama_chat_apply_template(tmpl, msgs, 2, true, formatted.data(), static_cast<int32_t>(formatted.size()));
+        if (res > static_cast<int32_t>(formatted.size())) {
+            formatted.resize(static_cast<size_t>(res) + 1);
+            res = llama_chat_apply_template(tmpl, msgs, 2, true, formatted.data(), static_cast<int32_t>(formatted.size()));
+        }
+        if (res > 0) {
+            return std::string(formatted.data(), static_cast<size_t>(res));
+        }
+    }
+
+    // Fallback ChatML template (works cleanly for Qwen2.5 & SmolLM2)
+    return "<|im_start|>system\nEres un asistente útil y conciso.<|im_end|>\n"
+           "<|im_start|>user\n" + userPrompt + "<|im_end|>\n"
+           "<|im_start|>assistant\n";
 }
 
 bool LLamaEngine::generateStream(const std::string& prompt,
                                  const GenerationParams& params,
                                  const StreamCallback& token_callback,
                                  const EventCallback& event_callback) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    stop_requested_.store(false);
     last_error_.clear();
+
     if (!model_ || !context_) {
-        event_callback("ERROR: no GGUF model loaded");
-        fail("no GGUF model loaded");
+        event_callback("ERROR: No hay ningún modelo GGUF cargado");
+        fail("No hay ningún modelo GGUF cargado");
         return false;
     }
 
-    if (cartridge_enabled_ && reader_.hidden_size() > 0 &&
-        !reader_.compatible(info_.n_embd)) {
-        event_callback("ERROR: cartridge hidden_size=" + std::to_string(reader_.hidden_size()) +
-                       " incompatible with model n_embd=" + std::to_string(info_.n_embd));
-        fail("cartridge incompatible");
-        return false;
+    if (cartridge_enabled_ && reader_.is_open() && !reader_.compatible(info_.n_embd)) {
+        event_callback("WARN: Cartucho (d=" + std::to_string(reader_.hidden_size()) +
+                       ") incompatible con modelo (d=" + std::to_string(info_.n_embd) + "); usando solo el modelo base");
     }
 
+    const int safe_threads = std::max(1, params.n_threads);
+    llama_set_n_threads(context_, safe_threads, safe_threads);
     llama_kv_cache_clear(context_);
 
+    const std::string effective_prompt = params.apply_chat_template
+        ? formatPromptWithTemplate(prompt)
+        : prompt;
+
     const llama_vocab* vocab = llama_model_get_vocab(model_);
-    std::vector<llama_token> prompt_tokens(prompt.size()+32);
-    int n = llama_tokenize(vocab, prompt.c_str(), prompt.size(), prompt_tokens.data(),
-                           static_cast<int>(prompt_tokens.size()), true, true);
+    int32_t est = static_cast<int32_t>(effective_prompt.size()) + 64;
+    std::vector<llama_token> prompt_tokens(est);
+    int n = llama_tokenize(vocab, effective_prompt.c_str(), static_cast<int32_t>(effective_prompt.size()),
+                           prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), true, true);
     if (n < 0) {
-        event_callback("ERROR: llama_tokenize failed");
-        fail("llama_tokenize failed");
+        prompt_tokens.resize(static_cast<size_t>(-n) + 8);
+        n = llama_tokenize(vocab, effective_prompt.c_str(), static_cast<int32_t>(effective_prompt.size()),
+                           prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), true, true);
+    }
+    if (n <= 0) {
+        event_callback("ERROR: Falló la tokenización del prompt");
+        fail("Falló la tokenización del prompt");
         return false;
     }
-    prompt_tokens.resize(n);
-    current_ids_ = std::vector<int>(prompt_tokens.begin(), prompt_tokens.end());
+    prompt_tokens.resize(static_cast<size_t>(n));
 
-    llama_batch batch = llama_batch_get_one(prompt_tokens.data(), static_cast<int>(prompt_tokens.size()));
-    if (llama_decode(context_, batch) != 0) {
-        event_callback("ERROR: llama_decode prompt failed");
-        fail("llama_decode prompt failed");
-        return false;
+    const int n_ctx = static_cast<int>(llama_n_ctx(context_));
+    if (static_cast<int>(prompt_tokens.size()) >= n_ctx - 8) {
+        size_t keep = static_cast<size_t>(std::max(16, n_ctx - 64));
+        prompt_tokens.erase(prompt_tokens.begin(), prompt_tokens.end() - keep);
+    }
+
+    current_ids_.assign(prompt_tokens.begin(), prompt_tokens.end());
+
+    // Decode prompt in safe n_batch chunks
+    const int chunk_size = 256;
+    for (size_t offset = 0; offset < prompt_tokens.size(); offset += chunk_size) {
+        if (stop_requested_.load()) {
+            event_callback("STOPPED");
+            return true;
+        }
+        int cur_n = static_cast<int>(std::min(static_cast<size_t>(chunk_size), prompt_tokens.size() - offset));
+        llama_batch batch = llama_batch_get_one(prompt_tokens.data() + offset, cur_n);
+        if (llama_decode(context_, batch) != 0) {
+            event_callback("ERROR: Falló llama_decode durante el prefill del prompt");
+            fail("Falló llama_decode durante el prefill del prompt");
+            return false;
+        }
     }
 
     llama_sampler_chain_params smpl_params = llama_sampler_chain_default_params();
     llama_sampler* smpl = llama_sampler_chain_init(smpl_params);
     if (!smpl) {
-        event_callback("ERROR: no se pudo crear el sampler");
-        fail("no se pudo crear el sampler");
+        event_callback("ERROR: No se pudo crear el sampler");
+        fail("No se pudo crear el sampler");
         return false;
     }
-    if (params.temperature <= 0.0f) {
+    if (params.temperature <= 0.01f) {
         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
     } else {
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.92f, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_temp(params.temperature));
         llama_sampler_chain_add(smpl, llama_sampler_init_dist(params.seed));
     }
-    llama_sampler_reset(smpl);
 
     auto started = std::chrono::steady_clock::now();
     int generated = 0;
+    const int max_gen = std::min(params.max_tokens, std::max(1, n_ctx - static_cast<int>(prompt_tokens.size()) - 2));
+    std::string utf8_pending;
 
-    while (generated < params.max_tokens) {
+    while (generated < max_gen) {
+        if (stop_requested_.load()) break;
+
         llama_token token = llama_sampler_sample(smpl, context_, -1);
         llama_sampler_accept(smpl, token);
 
@@ -212,7 +372,15 @@ bool LLamaEngine::generateStream(const std::string& prompt,
         char piece[256];
         int piece_n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
         if (piece_n > 0) {
-            token_callback(std::string(piece, piece_n));
+            utf8_pending.append(piece, static_cast<size_t>(piece_n));
+            size_t valid_len = utf8_complete_prefix_len(utf8_pending);
+            if (valid_len > 0) {
+                std::string ready = sanitize_utf8(utf8_pending.substr(0, valid_len));
+                utf8_pending.erase(0, valid_len);
+                if (!ready.empty()) {
+                    token_callback(ready);
+                }
+            }
         }
 
         current_ids_.push_back(static_cast<int>(token));
@@ -221,128 +389,210 @@ bool LLamaEngine::generateStream(const std::string& prompt,
         ++generated;
     }
 
+    if (!utf8_pending.empty()) {
+        std::string tail = sanitize_utf8(utf8_pending);
+        if (!tail.empty()) token_callback(tail);
+    }
+
     llama_sampler_free(smpl);
 
-    auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
-    if (elapsed > 0.0) {
-        tokens_per_sec_ = generated/elapsed;
-        prompt_tokens_ = prompt_tokens.size();
-        generated_tokens_ = generated;
-        ctx_used_ = prompt_tokens.size()+generated;
-        ctx_max_ = context_ ? llama_n_ctx(context_) : 0;
-        event_callback("TOKS_PER_SECOND=" + std::to_string(generated/elapsed));
-    }
+    auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    prompt_tokens_ = prompt_tokens.size();
+    generated_tokens_ = static_cast<uint64_t>(generated);
+    ctx_used_ = prompt_tokens_ + generated_tokens_;
+    ctx_max_ = static_cast<uint64_t>(n_ctx);
+    tokens_per_sec_ = (elapsed > 1e-6) ? (static_cast<double>(generated) / elapsed) : 0.0;
+    event_callback("TOKS_PER_SECOND=" + std::to_string(tokens_per_sec_));
 
     return true;
 }
 
 bool LLamaEngine::buildCartridge(const std::string& text, const std::string& output_dir,
                                  const EngramBuilder::ProgressCallback& progress) {
-    if (!model_ || !context_) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!model_ || !context_) {
+        fail("Carga un modelo GGUF antes de compilar un cartucho");
+        return false;
+    }
 
     mkdir(output_dir.c_str(), 0755);
-    sqlite3* db = nullptr;
-    if (sqlite3_open((output_dir+"/index.sqlite").c_str(), &db) != SQLITE_OK) return false;
-    sqlite3_exec(db,"CREATE TABLE IF NOT EXISTS engram_index(prefix BLOB PRIMARY KEY,row_id INTEGER)",nullptr,nullptr,nullptr);
 
-    std::ofstream vf(output_dir+"/vectors.bin", std::ios::binary);
-    std::ofstream kf(output_dir+"/keys.bin", std::ios::binary);
+    // Create a dedicated embeddings-enabled context so llama_get_embeddings_ith NEVER returns nullptr
+    llama_context_params emb_params = llama_context_default_params();
+    emb_params.n_ctx = 512;
+    emb_params.n_batch = 512;
+    emb_params.n_ubatch = 512;
+    emb_params.n_threads = 4;
+    emb_params.n_threads_batch = 4;
+    emb_params.embeddings = true;
+    emb_params.pooling_type = LLAMA_POOLING_TYPE_NONE;
+
+    llama_context* emb_ctx = llama_init_from_model(model_, emb_params);
+    if (!emb_ctx) {
+        fail("No se pudo inicializar contexto de embeddings para compilar cartucho");
+        return false;
+    }
+
+    sqlite3* db = nullptr;
+    if (sqlite3_open((output_dir + "/index.sqlite").c_str(), &db) != SQLITE_OK) {
+        llama_free(emb_ctx);
+        fail("No se pudo abrir index.sqlite");
+        return false;
+    }
+    sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS engram_index(prefix BLOB PRIMARY KEY, row_id INTEGER)", nullptr, nullptr, nullptr);
+    sqlite3_exec(db, "DELETE FROM engram_index", nullptr, nullptr, nullptr);
+    sqlite3_exec(db, "BEGIN TRANSACTION", nullptr, nullptr, nullptr);
+
+    std::ofstream vf(output_dir + "/vectors.bin", std::ios::binary | std::ios::trunc);
+    std::ofstream kf(output_dir + "/keys.bin", std::ios::binary | std::ios::trunc);
 
     const llama_vocab* vocab = llama_model_get_vocab(model_);
-    std::vector<llama_token> ids(text.size()+64);
-    int nt = llama_tokenize(vocab,text.c_str(),text.size(),ids.data(),static_cast<int>(ids.size()),true,true);
-    if (nt < 4) { sqlite3_close(db); return false; }
-    ids.resize(nt);
+    std::vector<llama_token> ids(text.size() + 64);
+    int nt = llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()),
+                            ids.data(), static_cast<int32_t>(ids.size()), true, true);
+    if (nt < 0) {
+        ids.resize(static_cast<size_t>(-nt) + 8);
+        nt = llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()),
+                            ids.data(), static_cast<int32_t>(ids.size()), true, true);
+    }
+    if (nt < 4) {
+        sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
+        sqlite3_close(db);
+        llama_free(emb_ctx);
+        fail("El documento es demasiado corto (< 4 tokens)");
+        return false;
+    }
+    ids.resize(static_cast<size_t>(nt));
 
     std::vector<std::vector<llama_token>> chunks;
-    for (size_t start=0;start<ids.size();start+=100) {
-        size_t end=std::min(ids.size(),start+100);
-        chunks.emplace_back(ids.begin()+start,ids.begin()+end);
+    for (size_t start = 0; start < ids.size(); start += 96) {
+        size_t end = std::min(ids.size(), start + 96);
+        if (end - start >= 4) {
+            chunks.emplace_back(ids.begin() + start, ids.begin() + end);
+        }
     }
 
-    int selected=0;
-    for (size_t ci=0;ci<chunks.size();++ci) {
-        std::vector<llama_token> chunk=chunks[ci];
-        std::vector<llama_token> sep;
-        sep.push_back(llama_vocab_eot(vocab));
-        std::vector<llama_token> double_ids;
-        double_ids.insert(double_ids.end(),chunk.begin(),chunk.end());
-        double_ids.insert(double_ids.end(),sep.begin(),sep.end());
-        double_ids.insert(double_ids.end(),chunk.begin(),chunk.end());
+    int selected = 0;
+    sqlite3_stmt* ins_stmt = nullptr;
+    sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO engram_index(prefix, row_id) VALUES(?, ?)", -1, &ins_stmt, nullptr);
 
-        llama_batch base_batch=llama_batch_init(static_cast<int>(chunk.size()),0,1);
-        for (int i=0;i<(int)chunk.size();++i) {
-            base_batch.token[i]=chunk[i]; base_batch.pos[i]=i;
-            base_batch.n_seq_id[i]=1; base_batch.seq_id[i][0]=0;
-            base_batch.logits[i]=1;
+    for (size_t ci = 0; ci < chunks.size(); ++ci) {
+        const auto& chunk = chunks[ci];
+        llama_token sep_tok = llama_vocab_nl(vocab);
+        if (sep_tok == LLAMA_TOKEN_NULL) sep_tok = llama_vocab_eot(vocab);
+        if (sep_tok == LLAMA_TOKEN_NULL) sep_tok = chunk.front();
+
+        std::vector<llama_token> double_ids;
+        double_ids.reserve(chunk.size() * 2 + 1);
+        double_ids.insert(double_ids.end(), chunk.begin(), chunk.end());
+        double_ids.push_back(sep_tok);
+        double_ids.insert(double_ids.end(), chunk.begin(), chunk.end());
+
+        llama_kv_cache_clear(emb_ctx);
+        llama_batch base_batch = llama_batch_init(static_cast<int>(chunk.size()), 0, 1);
+        for (int i = 0; i < static_cast<int>(chunk.size()); ++i) {
+            base_batch.token[i] = chunk[i];
+            base_batch.pos[i] = i;
+            base_batch.n_seq_id[i] = 1;
+            base_batch.seq_id[i][0] = 0;
+            base_batch.logits[i] = 1;
         }
-        llama_decode(context_,base_batch);
+        base_batch.n_tokens = static_cast<int32_t>(chunk.size());
+        bool ok_base = (llama_decode(emb_ctx, base_batch) == 0);
 
         std::vector<std::vector<float>> h_base;
-        for (int i=0;i<(int)chunk.size();++i) {
-            float* e=llama_get_embeddings_ith(context_,i);
-            h_base.emplace_back(e,e+info_.n_embd);
+        if (ok_base) {
+            h_base.reserve(chunk.size());
+            for (int i = 0; i < static_cast<int>(chunk.size()); ++i) {
+                float* e = llama_get_embeddings_ith(emb_ctx, i);
+                if (!e) { ok_base = false; break; }
+                h_base.emplace_back(e, e + info_.n_embd);
+            }
         }
         llama_batch_free(base_batch);
+        if (!ok_base) continue;
 
-        llama_batch ctx_batch=llama_batch_init(static_cast<int>(double_ids.size()),0,1);
-        for (int i=0;i<(int)double_ids.size();++i) {
-            ctx_batch.token[i]=double_ids[i]; ctx_batch.pos[i]=i;
-            ctx_batch.n_seq_id[i]=1; ctx_batch.seq_id[i][0]=0;
-            ctx_batch.logits[i]=1;
+        llama_kv_cache_clear(emb_ctx);
+        llama_batch ctx_batch = llama_batch_init(static_cast<int>(double_ids.size()), 0, 1);
+        for (int i = 0; i < static_cast<int>(double_ids.size()); ++i) {
+            ctx_batch.token[i] = double_ids[i];
+            ctx_batch.pos[i] = i;
+            ctx_batch.n_seq_id[i] = 1;
+            ctx_batch.seq_id[i][0] = 0;
+            ctx_batch.logits[i] = 1;
         }
-        llama_decode(context_,ctx_batch);
+        ctx_batch.n_tokens = static_cast<int32_t>(double_ids.size());
+        bool ok_ctx = (llama_decode(emb_ctx, ctx_batch) == 0);
 
-        int second_start=(int)chunk.size()+1;
-        for (int pos=3;pos<(int)chunk.size();++pos) {
-            float* ectx=llama_get_embeddings_ith(context_,second_start+pos);
-            std::vector<float> m(info_.n_embd);
-            std::vector<float> k(info_.n_embd);
-            for (int d=0;d<info_.n_embd;++d) {
-                m[d]=ectx[d]-h_base[pos][d]; k[d]=h_base[pos][d];
+        if (ok_ctx) {
+            int second_start = static_cast<int>(chunk.size()) + 1;
+            for (int pos = 3; pos < static_cast<int>(chunk.size()); ++pos) {
+                float* ectx = llama_get_embeddings_ith(emb_ctx, second_start + pos);
+                if (!ectx) continue;
+
+                std::vector<float> m(info_.n_embd);
+                std::vector<float> k(info_.n_embd);
+                float norm_sq = 0.0f;
+                for (int d = 0; d < info_.n_embd; ++d) {
+                    m[d] = ectx[d] - h_base[pos][d];
+                    k[d] = h_base[pos][d];
+                    norm_sq += k[d] * k[d];
+                }
+                float inv_norm = 1.0f / (std::sqrt(norm_sq) + 1e-9f);
+                for (float& x : k) x *= inv_norm;
+
+                int row = selected;
+                for (float x : m) {
+                    uint16_t h = float_to_half(x);
+                    vf.write(reinterpret_cast<const char*>(&h), sizeof(h));
+                }
+                for (float x : k) {
+                    uint16_t h = float_to_half(x);
+                    kf.write(reinterpret_cast<const char*>(&h), sizeof(h));
+                }
+
+                std::string p4 = std::to_string(chunk[pos - 3]) + " " + std::to_string(chunk[pos - 2]) + " " +
+                                 std::to_string(chunk[pos - 1]) + " " + std::to_string(chunk[pos]);
+                std::string p3 = std::to_string(chunk[pos - 2]) + " " + std::to_string(chunk[pos - 1]) + " " +
+                                 std::to_string(chunk[pos]);
+
+                if (ins_stmt) {
+                    sqlite3_reset(ins_stmt);
+                    sqlite3_bind_blob(ins_stmt, 1, p4.data(), static_cast<int>(p4.size()), SQLITE_TRANSIENT);
+                    sqlite3_bind_int(ins_stmt, 2, row);
+                    sqlite3_step(ins_stmt);
+
+                    sqlite3_reset(ins_stmt);
+                    sqlite3_bind_blob(ins_stmt, 1, p3.data(), static_cast<int>(p3.size()), SQLITE_TRANSIENT);
+                    sqlite3_bind_int(ins_stmt, 2, row);
+                    sqlite3_step(ins_stmt);
+                }
+                ++selected;
             }
-            float norm=0.0f; for(float x:k) norm+=x*x;
-            norm=std::sqrt(norm)+1e-9f; for(float& x:k) x/=norm;
-
-            int row=selected;
-            for(float x:m) {
-                uint16_t h=float_to_half(x);
-                vf.write(reinterpret_cast<const char*>(&h),sizeof(h));
-            }
-            for(float x:k) {
-                uint16_t h=float_to_half(x);
-                kf.write(reinterpret_cast<const char*>(&h),sizeof(h));
-            }
-
-            std::vector<int> prefix4;
-            for(int j=pos-3;j<=pos;++j) prefix4.push_back(static_cast<int>(chunk[j]));
-            std::vector<int> prefix3;
-            for(int j=pos-2;j<=pos;++j) prefix3.push_back(static_cast<int>(chunk[j]));
-
-            sqlite3_stmt* stmt=nullptr;
-            sqlite3_prepare_v2(db,"INSERT OR REPLACE INTO engram_index(prefix,row_id) VALUES(?,?)",-1,&stmt,nullptr);
-            std::string p4=std::to_string(prefix4[0]); for(int j=1;j<4;++j) p4+=' '+std::to_string(prefix4[j]);
-            sqlite3_bind_text(stmt,1,p4.c_str(),-1,SQLITE_TRANSIENT); sqlite3_bind_int(stmt,2,row); sqlite3_step(stmt); sqlite3_finalize(stmt);
-
-            sqlite3_prepare_v2(db,"INSERT OR REPLACE INTO engram_index(prefix,row_id) VALUES(?,?)",-1,&stmt,nullptr);
-            std::string p3=std::to_string(prefix3[0]); for(int j=1;j<3;++j) p3+=' '+std::to_string(prefix3[j]);
-            sqlite3_bind_text(stmt,1,p3.c_str(),-1,SQLITE_TRANSIENT); sqlite3_bind_int(stmt,2,row); sqlite3_step(stmt); sqlite3_finalize(stmt);
-
-            ++selected;
         }
         llama_batch_free(ctx_batch);
-        progress((int)ci+1,(int)chunks.size(),selected);
+        if (progress) progress(static_cast<int>(ci) + 1, static_cast<int>(chunks.size()), selected);
     }
 
-    sqlite3_close(db); vf.close(); kf.close();
+    if (ins_stmt) sqlite3_finalize(ins_stmt);
+    sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr);
+    sqlite3_close(db);
+    vf.close();
+    kf.close();
+    llama_free(emb_ctx);
 
-    std::ofstream mf(output_dir+"/manifest.json",std::ios::trunc);
-    mf << "{\n  \"model_id\": \""<<info_.path<<"\",\n"
-       << "  \"hidden_size\": "<<info_.n_embd<<",\n"
-       << "  \"vocab_size\": "<<info_.vocab_size<<",\n"
+    if (selected <= 0) {
+        fail("No se pudieron extraer vectores del documento");
+        return false;
+    }
+
+    std::ofstream mf(output_dir + "/manifest.json", std::ios::trunc);
+    mf << "{\n  \"model_id\": \"" << info_.path << "\",\n"
+       << "  \"hidden_size\": " << info_.n_embd << ",\n"
+       << "  \"vocab_size\": " << info_.vocab_size << ",\n"
        << "  \"dtype\": \"float16\",\n"
        << "  \"window_size\": 12,\n"
-       << "  \"num_vectors\": "<<selected<<"\n}\n";
+       << "  \"num_vectors\": " << selected << "\n}\n";
     mf.close();
     return true;
 }
@@ -354,21 +604,27 @@ const EngramTelemetry LLamaEngine::telemetry() const {
     t.generated_tokens = generated_tokens_;
     t.ctx_used = ctx_used_;
     t.ctx_max = ctx_max_;
+    t.cartridge_loaded = reader_.is_open();
+    t.cartridge_enabled = cartridge_enabled_;
+    t.cartridge_compatible = isCartridgeCompatible();
+    t.cartridge_hidden_size = reader_.hidden_size();
+    t.cartridge_num_vectors = reader_.num_vectors();
     return t;
 }
+
 const LlamaModelInfo& LLamaEngine::modelInfo() const { return info_; }
 
 static uint16_t float_to_half(float f) {
     uint32_t bits;
-    std::memcpy(&bits,&f,sizeof(bits));
-    uint32_t sign=(bits>>16)&0x8000;
-    int exp=((bits>>23)&0xff)-127+15;
-    uint32_t mant=bits&0x7fffff;
-    if(exp>=31) return static_cast<uint16_t>(sign|0x7c00);
-    if(exp<=0) {
-        if(exp<-10) return static_cast<uint16_t>(sign);
-        mant=(mant|0x800000)>> (1-exp);
-        return static_cast<uint16_t>(sign|((mant+0x1000)>>13));
+    std::memcpy(&bits, &f, sizeof(bits));
+    uint32_t sign = (bits >> 16) & 0x8000;
+    int exp = ((bits >> 23) & 0xff) - 127 + 15;
+    uint32_t mant = bits & 0x7fffff;
+    if (exp >= 31) return static_cast<uint16_t>(sign | 0x7c00);
+    if (exp <= 0) {
+        if (exp < -10) return static_cast<uint16_t>(sign);
+        mant = (mant | 0x800000) >> (1 - exp);
+        return static_cast<uint16_t>(sign | ((mant + 0x1000) >> 13));
     }
-    return static_cast<uint16_t>(sign|(exp<<10)|((mant+(0x1000))>>13));
+    return static_cast<uint16_t>(sign | (exp << 10) | ((mant + 0x1000) >> 13));
 }

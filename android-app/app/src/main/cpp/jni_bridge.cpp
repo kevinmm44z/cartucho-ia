@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <cstdio>
 #include <string>
 
 #include "llama_engine.h"
@@ -38,15 +39,21 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeLoadModel(JNIEnv* env, j
     }
 
     int safe_threads = threads > 0 ? static_cast<int>(threads) : 4;
-    int safe_ctx = ctx > 0 ? static_cast<int>(ctx) : 1024;
+    int safe_ctx = ctx > 0 ? static_cast<int>(ctx) : 2048;
     bool ok = engine.loadModel(s, safe_threads, safe_ctx);
-    std::string msg = ok ? "Modelo cargado" : (engine.lastError().empty() ? "Error al cargar el modelo GGUF" : engine.lastError());
+    std::string msg = ok ? "Modelo cargado correctamente"
+                         : (engine.lastError().empty() ? "Error al cargar el modelo GGUF" : engine.lastError());
     return makeModelLoadResult(env, ok, msg);
 }
 
 JNIEXPORT void JNICALL
 Java_com_cartuchoengram_nativebridge_EngramNative_nativeUnloadModel(JNIEnv*, jclass) {
     engine.unloadModel();
+}
+
+JNIEXPORT void JNICALL
+Java_com_cartuchoengram_nativebridge_EngramNative_nativeStopGeneration(JNIEnv*, jclass) {
+    engine.requestStop();
 }
 
 JNIEXPORT jboolean JNICALL
@@ -72,18 +79,18 @@ JNIEXPORT jboolean JNICALL
 Java_com_cartuchoengram_nativebridge_EngramNative_nativeBuildCartridge(
     JNIEnv* env, jclass, jstring text, jstring directory,
     jstring modelName, jint hiddenSize, jint vocabSize) {
+    (void)modelName;
+    (void)hiddenSize;
+    (void)vocabSize;
 
     const char* t = text ? env->GetStringUTFChars(text, nullptr) : nullptr;
     const char* d = directory ? env->GetStringUTFChars(directory, nullptr) : nullptr;
-    const char* m = modelName ? env->GetStringUTFChars(modelName, nullptr) : nullptr;
 
     std::string text_s(t ? t : "");
     std::string dir_s(d ? d : "");
-    std::string model_s(m ? m : "");
 
     if (t) env->ReleaseStringUTFChars(text, t);
     if (d) env->ReleaseStringUTFChars(directory, d);
-    if (m) env->ReleaseStringUTFChars(modelName, m);
 
     if (engine.modelInfo().n_embd <= 0) {
         return JNI_FALSE;
@@ -119,6 +126,7 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* e
     params.max_tokens = maxTokens > 0 ? static_cast<int>(maxTokens) : 256;
     params.n_threads = nThreads > 0 ? static_cast<int>(nThreads) : 4;
     params.embeddings = false;
+    params.apply_chat_template = true;
 
     bool ok = engine.generateStream(
         prompt_s,
@@ -145,7 +153,7 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* e
     }
 
     if (!ok && generated.empty()) {
-        generated = engine.lastError().empty() ? "ERROR: Fallo al generar respuesta" : engine.lastError();
+        generated = engine.lastError().empty() ? "ERROR: Fallo al generar respuesta" : ("ERROR: " + engine.lastError());
     }
     return env->NewStringUTF(generated.c_str());
 }
@@ -154,21 +162,42 @@ JNIEXPORT jstring JNICALL
 Java_com_cartuchoengram_nativebridge_EngramNative_nativeGetModelInfo(JNIEnv* env, jclass) {
     const LlamaModelInfo& info = engine.modelInfo();
     char buffer[512];
-    snprintf(buffer, sizeof(buffer),
-             "{\"loaded\":%s,\"n_embd\":%d,\"vocab_size\":%d,\"ctx_size\":%d}",
-             info.n_embd > 0 ? "true" : "false", info.n_embd, info.vocab_size,
-             info.n_embd > 0 ? 2048 : 0);
+    std::snprintf(buffer, sizeof(buffer),
+                  "{\"loaded\":%s,\"n_embd\":%d,\"vocab_size\":%d,\"ctx_size\":%d}",
+                  info.n_embd > 0 ? "true" : "false", info.n_embd, info.vocab_size,
+                  info.n_ctx);
     return env->NewStringUTF(buffer);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cartuchoengram_nativebridge_EngramNative_nativeGetTelemetry(JNIEnv* env, jclass) {
     EngramTelemetry t = engine.telemetry();
-    char buffer[512];
-    snprintf(buffer, sizeof(buffer),
-             "{\"hits\":%llu,\"misses\":%llu}",
-             static_cast<unsigned long long>(t.hits),
-             static_cast<unsigned long long>(t.misses));
+    const LlamaModelInfo& info = engine.modelInfo();
+    char buffer[768];
+    std::snprintf(
+        buffer, sizeof(buffer),
+        "{\"hits\":%llu,\"misses\":%llu,\"last_sim\":%.4f,\"last_gate\":%.4f,"
+        "\"lookup_us\":%.2f,\"mapped_bytes\":%llu,\"tokens_per_sec\":%.2f,"
+        "\"prompt_tokens\":%llu,\"generated_tokens\":%llu,\"ctx_used\":%llu,\"ctx_max\":%llu,"
+        "\"cartridge_loaded\":%s,\"cartridge_enabled\":%s,\"cartridge_compatible\":%s,"
+        "\"cartridge_hidden_size\":%d,\"cartridge_num_vectors\":%d,\"model_n_embd\":%d}",
+        static_cast<unsigned long long>(t.hits),
+        static_cast<unsigned long long>(t.misses),
+        t.last_sim,
+        t.last_gate,
+        t.lookup_us,
+        static_cast<unsigned long long>(t.mapped_bytes),
+        t.tokens_per_sec,
+        static_cast<unsigned long long>(t.prompt_tokens),
+        static_cast<unsigned long long>(t.generated_tokens),
+        static_cast<unsigned long long>(t.ctx_used),
+        static_cast<unsigned long long>(t.ctx_max),
+        t.cartridge_loaded ? "true" : "false",
+        t.cartridge_enabled ? "true" : "false",
+        t.cartridge_compatible ? "true" : "false",
+        t.cartridge_hidden_size,
+        t.cartridge_num_vectors,
+        info.n_embd);
     return env->NewStringUTF(buffer);
 }
 

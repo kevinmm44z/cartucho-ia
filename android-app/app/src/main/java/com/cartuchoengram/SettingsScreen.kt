@@ -1,9 +1,14 @@
 package com.cartuchoengram
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,9 +17,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cartuchoengram.nativebridge.EngramNative
 
 private val Obsidian = Color(0xFF090B10)
-private val Surface = Color(0xFF12161F)
+private val CardSurface = Color(0xFF12161F)
 private val Border = Color(0xFF1F2633)
 private val Cyan = Color(0xFF00E5FF)
 private val TextMain = Color(0xFFF1F5F9)
@@ -26,107 +32,212 @@ fun SettingsScreen(
     onSettingsChanged: (EngineSettings) -> Unit,
     onClose: () -> Unit,
     showTokenMonitor: Boolean,
-    onTokenMonitorChanged: (Boolean) -> Unit
+    onTokenMonitorChanged: (Boolean) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize().background(Obsidian).padding(16.dp)) {
-        Text(
-            text = "Ajustes del motor",
-            style = MaterialTheme.typography.titleLarge,
-            color = TextMain,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
+    BackHandler(onBack = onClose)
 
-        val nCtxOptions = listOf(1024, 2048, 4096)
+    var temperature by remember(engineSettings.temperature) { mutableStateOf(engineSettings.temperature) }
+    var nCtx by remember(engineSettings.nCtx) { mutableStateOf(engineSettings.nCtx) }
+    var maxTokens by remember(engineSettings.maxTokens) { mutableStateOf(engineSettings.maxTokens) }
+    val maxThreads = remember { EngineSettings.maxThreads() }
+    var nThreads by remember(engineSettings.nThreads) { mutableStateOf(engineSettings.nThreads.coerceIn(1, maxThreads)) }
 
-        // Temperatura
-        var temperature by remember(engineSettings.temperature) { mutableStateOf(engineSettings.temperature) }
-        Slider(
-            value = temperature,
-            onValueChange = { temperature = it },
-            valueRange = 0.0f..1.5f,
-            onValueChangeFinished = {
-                onSettingsChanged(engineSettings.copy(temperature = temperature))
-            },
-            colors = SliderDefaults.colors(activeTrackColor = Cyan, inactiveTrackColor = Border, thumbColor = Cyan)
-        )
-        Text(text = "Temperatura: ${String.format("%.1f", temperature)}", color = TextMain)
-        Text(text = "0 = greedy · mayor = más creativo/aleatorio", color = TextMuted, fontSize = 12.sp)
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Contexto n_ctx
-        Text(text = "Contexto (n_ctx)", style = MaterialTheme.typography.bodyMedium, color = TextMain, modifier = Modifier.padding(bottom = 8.dp))
-        var nCtx by remember(engineSettings.nCtx) { mutableStateOf(engineSettings.nCtx) }
-        DropdownMenu(
-            expanded = true,
-            onDismissRequest = { },
-            modifier = Modifier.fillMaxWidth()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Obsidian,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            nCtxOptions.forEach { ctx ->
-                DropdownMenuItem(
-                    text = { Text(text = "$ctx tokens", color = TextMain) },
-                    onClick = {
-                        nCtx = ctx
-                        onSettingsChanged(engineSettings.copy(nCtx = ctx))
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Ajustes del motor",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextMain,
+                    fontWeight = FontWeight.Bold,
                 )
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = TextMuted)
+                }
             }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
 
-        // Tokens máximos
-        var maxTokens by remember(engineSettings.maxTokens) { mutableStateOf(engineSettings.maxTokens) }
-        Slider(
-            value = maxTokens.toFloat(),
-            onValueChange = { maxTokens = it.toInt() },
-            valueRange = 128f..2048f,
-            onValueChangeFinished = {
-                onSettingsChanged(engineSettings.copy(maxTokens = maxTokens))
-            },
-            colors = SliderDefaults.colors(activeTrackColor = Cyan, inactiveTrackColor = Border, thumbColor = Cyan)
-        )
-        Text(text = "Tokens máximos: $maxTokens", color = TextMain)
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Hilos CPU
-        val maxThreads = Runtime.getRuntime().availableProcessors()
-        var nThreads by remember(engineSettings.nThreads) { mutableStateOf(engineSettings.nThreads) }
-        Slider(
-            value = nThreads.toFloat(),
-            onValueChange = { nThreads = it.toInt() },
-            valueRange = 1f..maxThreads.toFloat(),
-            onValueChangeFinished = {
-                onSettingsChanged(engineSettings.copy(nThreads = nThreads))
-            },
-            colors = SliderDefaults.colors(activeTrackColor = Cyan, inactiveTrackColor = Border, thumbColor = Cyan)
-        )
-        Text(text = "Hilos CPU: $nThreads / $maxThreads", color = TextMain)
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Mostrar monitor de tokens (desactivado por defecto)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Switch(
-                checked = showTokenMonitor,
-                onCheckedChange = { onTokenMonitorChanged(it) },
-                colors = SwitchDefaults.colors(uncheckedThumbColor = Border, checkedThumbColor = Cyan)
-            )
-            Column {
-                Text(text = "Mostrar monitor de tokens", style = MaterialTheme.typography.bodyMedium, color = TextMain)
-                Text(text = "Desactivado por defecto · telemetría oculta en el chat", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            // Temperature
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Temperatura", color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text(String.format("%.2f", temperature), color = Cyan, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = temperature,
+                        onValueChange = { temperature = it },
+                        valueRange = 0.0f..1.5f,
+                        colors = SliderDefaults.colors(
+                            activeTrackColor = Cyan,
+                            inactiveTrackColor = Border,
+                            thumbColor = Cyan,
+                        ),
+                    )
+                    Text(
+                        text = "0.0 = determinista (ideal para hechos exactos) · mayor = más creativo",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                    )
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = { onClose() },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian)
-        ) {
-            Text("Aplicar y cerrar")
+            // Context size (FilterChips instead of buggy permanently-open DropdownMenu)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Ventana de contexto (n_ctx)", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        EngramNative.SUPPORTED_CTX.forEach { ctxOption ->
+                            val selected = nCtx == ctxOption
+                            FilterChip(
+                                selected = selected,
+                                onClick = { nCtx = ctxOption },
+                                label = { Text("$ctxOption tok") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Cyan.copy(alpha = 0.18f),
+                                    selectedLabelColor = Cyan,
+                                    containerColor = Obsidian,
+                                    labelColor = TextMuted,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = Border,
+                                    selectedBorderColor = Cyan,
+                                ),
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Cambiar n_ctx recarga el modelo activo automáticamente al guardar.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+
+            // Max tokens
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Tokens máximos por respuesta", color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text("$maxTokens", color = Cyan, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = maxTokens.toFloat(),
+                        onValueChange = { maxTokens = ((it.toInt() + 16) / 32) * 32 },
+                        valueRange = 64f..1024f,
+                        colors = SliderDefaults.colors(
+                            activeTrackColor = Cyan,
+                            inactiveTrackColor = Border,
+                            thumbColor = Cyan,
+                        ),
+                    )
+                }
+            }
+
+            // CPU threads
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Hilos de CPU", color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text("$nThreads / $maxThreads", color = Cyan, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = nThreads.toFloat(),
+                        onValueChange = { nThreads = it.toInt().coerceIn(1, maxThreads) },
+                        valueRange = 1f..maxThreads.toFloat(),
+                        colors = SliderDefaults.colors(
+                            activeTrackColor = Cyan,
+                            inactiveTrackColor = Border,
+                            thumbColor = Cyan,
+                        ),
+                    )
+                }
+            }
+
+            // Token monitor toggle
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Monitor de telemetría y cartucho", color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Muestra tok/s, contexto, hits Flash y compuerta g_t en el chat.",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Switch(
+                        checked = showTokenMonitor,
+                        onCheckedChange = onTokenMonitorChanged,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Obsidian,
+                            checkedTrackColor = Cyan,
+                            uncheckedThumbColor = TextMuted,
+                            uncheckedTrackColor = Border,
+                        ),
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    onSettingsChanged(
+                        EngineSettings(
+                            nCtx = nCtx,
+                            temperature = temperature,
+                            maxTokens = maxTokens,
+                            nThreads = nThreads,
+                        )
+                    )
+                    onClose()
+                },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+            ) {
+                Text("Aplicar y cerrar", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <unordered_map>
 
 struct EngramTelemetry {
     uint64_t hits = 0;
@@ -17,6 +16,11 @@ struct EngramTelemetry {
     uint64_t generated_tokens = 0;
     uint64_t ctx_used = 0;
     uint64_t ctx_max = 0;
+    bool cartridge_loaded = false;
+    bool cartridge_enabled = false;
+    bool cartridge_compatible = false;
+    int cartridge_hidden_size = 0;
+    int cartridge_num_vectors = 0;
 };
 
 class EngramReader {
@@ -26,10 +30,13 @@ public:
 
     bool open(const std::string& cartridge_dir);
     void close();
+    bool is_open() const;
     bool compatible(int model_hidden_size) const;
 
     int hidden_size() const;
     int num_vectors() const;
+    const std::string& dir() const;
+    void reset_stats();
 
     bool lookup(const std::vector<int>& prefix_tokens, const float* h_t,
                 std::vector<float>& result, double& sim_out, double& gate_out);

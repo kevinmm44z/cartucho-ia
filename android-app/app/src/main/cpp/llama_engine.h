@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -16,6 +18,7 @@ struct LlamaModelInfo {
     std::string path;
     int n_embd = 0;
     int vocab_size = 0;
+    int n_ctx = 0;
 };
 
 class LLamaEngine {
@@ -29,8 +32,9 @@ public:
         int n_threads = 4;
         int max_tokens = 256;
         float temperature = 0.7f;
-        uint32_t seed = 0;
+        uint32_t seed = 42;
         bool embeddings = false;
+        bool apply_chat_template = true;
     };
 
     bool loadModel(const std::string& path, int nThreads, int ctxSize);
@@ -40,6 +44,7 @@ public:
     bool loadCartridge(const std::string& dir);
     void unloadCartridge();
     void setCartridgeEnabled(bool enabled);
+    void requestStop();
 
     bool generateStream(const std::string& prompt, const GenerationParams& params,
                         const StreamCallback& token_callback,
@@ -52,16 +57,22 @@ public:
                         const EngramBuilder::ProgressCallback& progress);
 
     bool isCartridgeEnabled() const;
+    bool isCartridgeCompatible() const;
     void applyResidualToTensor(ggml_tensor* tensor);
 
 private:
+    std::string formatPromptWithTemplate(const std::string& userPrompt) const;
+
+    mutable std::mutex mutex_;
+    std::atomic<bool> stop_requested_{false};
+
     llama_model* model_ = nullptr;
     llama_context* context_ = nullptr;
     llama_sampler* sampler_ = nullptr;
 
     LlamaModelInfo info_;
     EngramReader reader_;
-    bool cartridge_enabled_ = false;
+    bool cartridge_enabled_ = true;
     double tokens_per_sec_ = 0.0;
     uint64_t prompt_tokens_ = 0;
     uint64_t generated_tokens_ = 0;

@@ -20,4 +20,17 @@ class FirstRunManager(private val context: Context) {
     fun clearLastModelPath() {
         prefs.edit().remove("last_model_path").apply()
     }
+
+    fun lastCartridgePath(): String? = prefs.getString("last_cartridge_path", null)
+    fun saveLastCartridgePath(path: String) {
+        prefs.edit().putString("last_cartridge_path", path).apply()
+    }
+    fun clearLastCartridgePath() {
+        prefs.edit().remove("last_cartridge_path").apply()
+    }
+
+    fun cartridgeEnabled(): Boolean = prefs.getBoolean("cartridge_enabled", true)
+    fun saveCartridgeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("cartridge_enabled", enabled).apply()
+    }
 }
