@@ -42,6 +42,7 @@ fun SettingsScreen(
     var maxTokens by remember(engineSettings.maxTokens) { mutableStateOf(engineSettings.maxTokens) }
     val maxThreads = remember { EngineSettings.maxThreads() }
     var nThreads by remember(engineSettings.nThreads) { mutableStateOf(engineSettings.nThreads.coerceIn(1, maxThreads)) }
+    var enableThinking by remember(engineSettings.enableThinking) { mutableStateOf(engineSettings.enableThinking) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -191,6 +192,42 @@ fun SettingsScreen(
                 }
             }
 
+            // Real-time reasoning toggle (default OFF = "No razonar")
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = if (enableThinking) "Razonamiento: Activo (tiempo real)" else "Razonamiento: No razonar (predeterminado)",
+                            color = TextMain,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Muestra el bloque <think> en vivo en modelos compatibles como Qwen3.5.",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Switch(
+                        checked = enableThinking,
+                        onCheckedChange = { enableThinking = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Obsidian,
+                            checkedTrackColor = Cyan,
+                            uncheckedThumbColor = TextMuted,
+                            uncheckedTrackColor = Border,
+                        ),
+                    )
+                }
+            }
+
             // Token monitor toggle
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -231,6 +268,7 @@ fun SettingsScreen(
                             temperature = temperature,
                             maxTokens = maxTokens,
                             nThreads = nThreads,
+                            enableThinking = enableThinking,
                         )
                     )
                     onClose()

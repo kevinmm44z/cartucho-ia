@@ -10,11 +10,11 @@
 
 ## 📲 Descarga directa (Android 10–16, `arm64-v8a`)
 
-[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v0.5.1-00E5FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.5.1/app-debug.apk)
+[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v0.6.0-00E5FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.6.0/app-debug.apk)
 
-**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.5.1/app-debug.apk>
+**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.6.0/app-debug.apk>
 
-- Release: [Cartucho IA v0.5.1 (Android APK)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v0.5.1)
+- Release: [Cartucho IA v0.6.0 (Android APK)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v0.6.0)
 - Tamaño: ~76 MB (APK debug, incluye `llama.cpp` b4500 y el cartucho Kyberos precargado).
 - Requisitos: Android 10 o superior (API 29+) en un dispositivo `arm64-v8a`.
 - El APK está firmado con la clave de depuración, por eso Android pedirá permiso para instalar apps desconocidas.

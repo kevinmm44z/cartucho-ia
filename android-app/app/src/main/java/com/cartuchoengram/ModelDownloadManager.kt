@@ -22,6 +22,7 @@ data class RecommendedModel(
     val sizeMb: Int,
     val hiddenSize: Int,
     val recommended: Boolean = false,
+    val supportsThinking: Boolean = false,
 )
 
 data class LocalModelEntry(
@@ -34,25 +35,33 @@ data class LocalModelEntry(
 class ModelDownloadManager(private val context: Context) {
     val catalog = listOf(
         RecommendedModel(
-            name = "Qwen2.5-0.5B-Instruct",
+            name = "Qwen3.5-0.8B (Razonamiento)",
+            fileName = "Qwen3.5-0.8B-Q4_K_M.gguf",
+            url = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
+            sizeMb = 508,
+            hiddenSize = 1024,
+            recommended = true,
+            supportsThinking = true,
+        ),
+        RecommendedModel(
+            name = "Qwen2.5-0.5B-Instruct (Kyberos d=896)",
             fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
             url = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            sizeMb = 400,
+            sizeMb = 469,
             hiddenSize = 896,
-            recommended = true,
         ),
         RecommendedModel(
             name = "SmolLM2-360M-Instruct",
             fileName = "SmolLM2-360M-Instruct-Q8_0.gguf",
             url = "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q8_0.gguf",
-            sizeMb = 386,
+            sizeMb = 369,
             hiddenSize = 960,
         ),
         RecommendedModel(
             name = "Llama-3.2-1B-Instruct",
             fileName = "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
             url = "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-            sizeMb = 808,
+            sizeMb = 770,
             hiddenSize = 2048,
         ),
     )

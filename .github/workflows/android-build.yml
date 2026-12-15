@@ -27,8 +27,7 @@ jobs:
 
       - name: Build stable llama.cpp and run native test
         run: |
-          git clone --depth 1 --branch b4500 https://github.com/ggerganov/llama.cpp.git /tmp/llama.cpp
-          sed -i '1i#include <cstdint>' /tmp/llama.cpp/src/llama-mmap.h
+          git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp
           cmake -S /tmp/llama.cpp -B /tmp/llama-build \
             -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_SERVER=OFF -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=ON

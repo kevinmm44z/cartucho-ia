@@ -159,6 +159,8 @@ fun CartuchoEngramApp() {
     var modelPath by remember { mutableStateOf<String?>(null) }
     var modelInfo by remember { mutableStateOf(ModelInfoSnapshot()) }
     var isLoadingModel by remember { mutableStateOf(false) }
+    var isOpeningChat by remember { mutableStateOf(false) }
+    var loadingLabel by remember { mutableStateOf("Preparando motor local...") }
 
     var cartridgeName by remember { mutableStateOf("Sin cartucho") }
     var cartridgePath by remember { mutableStateOf<String?>(null) }
@@ -192,7 +194,14 @@ fun CartuchoEngramApp() {
         telemetry = EngramNative.getTelemetrySafe()
     }
 
+    suspend fun showNotice(msg: String) {
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(msg)
+    }
+
     suspend fun activateModel(path: String, displayName: String, settings: EngineSettings = engineSettings): Boolean {
+        if (isLoadingModel) return false
+        loadingLabel = "Cargando $displayName..."
         isLoadingModel = true
         firstRun.setPendingModelLoad(path)
         val res = withContext(Dispatchers.IO) {
@@ -206,12 +215,12 @@ fun CartuchoEngramApp() {
             firstRun.saveLastModelPath(path)
             refreshNativeState()
             refreshCatalogs()
-            snackbarHostState.showSnackbar("Modelo listo para inferir: $displayName (d=${modelInfo.nEmbd}, ctx=${modelInfo.ctxSize})")
+            showNotice("Modelo listo: $displayName (d=${modelInfo.nEmbd}, ctx=${modelInfo.ctxSize})")
             return true
         } else {
             refreshNativeState()
             refreshCatalogs()
-            snackbarHostState.showSnackbar("No se pudo cargar $displayName: ${res.message}")
+            showNotice("No se pudo cargar $displayName: ${res.message}")
             return false
         }
     }
@@ -233,10 +242,10 @@ fun CartuchoEngramApp() {
             } else {
                 " (${telemetry.cartridgeNumVectors} vecs)"
             }
-            snackbarHostState.showSnackbar("Cartucho cargado: $displayName$compatNote")
+            showNotice("Cartucho cargado: $displayName$compatNote")
             return true
         } else {
-            snackbarHostState.showSnackbar("No se pudo abrir el cartucho .engram")
+            showNotice("No se pudo abrir el cartucho .engram")
             return false
         }
     }
@@ -328,19 +337,37 @@ fun CartuchoEngramApp() {
     ) {
         when (screen) {
             "terms" -> TermsScreen {
-                firstRun.acceptTerms()
-                screen = if (localModels.isEmpty()) "download" else "main"
+                if (!isOpeningChat) {
+                    isOpeningChat = true
+                    loadingLabel = "Preparando biblioteca inicial..."
+                    firstRun.acceptTerms()
+                    screen = if (localModels.isEmpty()) "download" else "main"
+                    isOpeningChat = false
+                }
             }
 
             "download" -> FirstModelDownloadScreen(
                 manager = downloadManager,
+                isOpeningChat = isOpeningChat || isLoadingModel,
                 onModelDownloadedAndReady = { path, name ->
-                    scope.launch {
-                        activateModel(path, name)
-                        screen = "main"
+                    if (!isOpeningChat && !isLoadingModel) {
+                        scope.launch {
+                            isOpeningChat = true
+                            loadingLabel = "Abriendo chat y cargando $name..."
+                            activateModel(path, name)
+                            screen = "main"
+                            isOpeningChat = false
+                        }
                     }
                 },
-                onSkip = { screen = "main" },
+                onSkip = {
+                    if (!isOpeningChat) {
+                        isOpeningChat = true
+                        loadingLabel = "Abriendo chat..."
+                        screen = "main"
+                        isOpeningChat = false
+                    }
+                },
             )
 
             else -> {
@@ -458,6 +485,9 @@ fun CartuchoEngramApp() {
                                         firstRun.saveCartridgeEnabled(enabled)
                                         EngramNative.nativeSetCartridgeEnabled(enabled)
                                         refreshNativeState()
+                                    },
+                                    onToggleThinking = { enabled ->
+                                        engineSettings = engineSettings.copy(enableThinking = enabled)
                                     },
                                     onOpenSettings = { settingsExpanded = true },
                                     onTelemetryUpdated = { refreshNativeState() },
@@ -606,6 +636,47 @@ fun CartuchoEngramApp() {
                                     onDismiss = { showModelSelector = false },
                                 )
                             }
+
+                            // Blocking loading bar when opening chat or loading a GGUF model to prevent multi-click races
+                            if (isOpeningChat || isLoadingModel) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Obsidian.copy(alpha = 0.72f))
+                                        .clickable(enabled = true, onClick = {}),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = CardSurface,
+                                        border = BorderStroke(1.dp, Cyan.copy(alpha = 0.5f)),
+                                        modifier = Modifier.padding(28.dp).fillMaxWidth(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(20.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Text(
+                                                text = loadingLabel,
+                                                color = TextMain,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp,
+                                            )
+                                            LinearProgressIndicator(
+                                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                                                color = Cyan,
+                                                trackColor = Border,
+                                            )
+                                            Text(
+                                                text = "Espera un momento, preparando memoria y contexto...",
+                                                color = TextMuted,
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -626,6 +697,7 @@ private fun navItemColors() = NavigationBarItemDefaults.colors(
 @Composable
 fun FirstModelDownloadScreen(
     manager: ModelDownloadManager,
+    isOpeningChat: Boolean,
     onModelDownloadedAndReady: (String, String) -> Unit,
     onSkip: () -> Unit,
 ) {
@@ -638,23 +710,32 @@ fun FirstModelDownloadScreen(
             .fillMaxSize()
             .background(Obsidian)
             .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Spacer(Modifier.height(12.dp))
         Text("Configuración inicial", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(
-            text = "Descarga tu primer modelo local",
+            text = "Descarga tu modelo base",
             style = MaterialTheme.typography.headlineSmall,
             color = TextMain,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "${model.name} (~${model.sizeMb} MB, d=${model.hiddenSize}) es 100% compatible con el cartucho precargado Kyberos Manual.",
+            text = "${model.name} (~${model.sizeMb} MB) es más estable y soporta modo de razonamiento en tiempo real (inicia en «No razonar» por defecto).",
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
             lineHeight = 22.sp,
         )
+        if (isOpeningChat) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = Cyan,
+                trackColor = Border,
+            )
+            Text("Abriendo chat y preparando el modelo...", color = Cyan, fontSize = 12.sp)
+        }
 
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -706,11 +787,12 @@ fun FirstModelDownloadScreen(
                         Text("Descarga completa y verificada (GGUF).", color = Emerald, fontWeight = FontWeight.SemiBold)
                         Button(
                             onClick = { onModelDownloadedAndReady(s.path, model.name) },
+                            enabled = !isOpeningChat,
                             modifier = Modifier.fillMaxWidth().height(50.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
                         ) {
-                            Text("Cargar modelo y entrar al chat", fontWeight = FontWeight.Bold)
+                            Text(if (isOpeningChat) "Abriendo chat..." else "Cargar modelo y entrar al chat", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -718,11 +800,12 @@ fun FirstModelDownloadScreen(
                         Text("Modelo cargado y listo.", color = Emerald, fontWeight = FontWeight.SemiBold)
                         Button(
                             onClick = { onModelDownloadedAndReady(s.path, model.name) },
+                            enabled = !isOpeningChat,
                             modifier = Modifier.fillMaxWidth().height(50.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
                         ) {
-                            Text("Entrar al chat", fontWeight = FontWeight.Bold)
+                            Text(if (isOpeningChat) "Abriendo chat..." else "Entrar al chat", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -745,7 +828,7 @@ fun FirstModelDownloadScreen(
             }
         }
 
-        TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+        TextButton(onClick = onSkip, enabled = !isOpeningChat, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Omitir e ir a Biblioteca después", color = TextMuted)
         }
     }
@@ -850,6 +933,7 @@ fun ChatScreen(
     onOpenModelSelector: () -> Unit,
     onOpenLibrary: () -> Unit,
     onToggleCartridge: (Boolean) -> Unit,
+    onToggleThinking: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onTelemetryUpdated: () -> Unit,
     onPersistMessages: () -> Unit,
@@ -892,6 +976,7 @@ fun ChatScreen(
                     engineSettings.temperature,
                     engineSettings.maxTokens,
                     engineSettings.nThreads,
+                    engineSettings.enableThinking,
                     NativeGenerationCallback { piece ->
                         scope.launch(Dispatchers.Main) {
                             if (responseIdx < messages.size) {
@@ -976,7 +1061,54 @@ fun ChatScreen(
             }
         }
 
-        // Live Cartridge & Telemetry status pill (clearly proves cartridge load/compatibility/hits!)
+        // Reasoning mode bar ("No razonar" by default) + Telemetry pill
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = engineSettings.enableThinking,
+                onClick = { onToggleThinking(!engineSettings.enableThinking) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Psychology,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = if (engineSettings.enableThinking) "Razonamiento: Activo" else "No razonar",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Cyan.copy(alpha = 0.16f),
+                    selectedLabelColor = Cyan,
+                    selectedLeadingIconColor = Cyan,
+                    containerColor = CardSurface,
+                    labelColor = TextMuted,
+                    iconColor = TextMuted,
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = engineSettings.enableThinking,
+                    borderColor = Border,
+                    selectedBorderColor = Cyan,
+                ),
+            )
+            Text(
+                text = if (engineSettings.enableThinking) "Muestra <think> en vivo" else "Respuesta directa",
+                color = TextMuted,
+                fontSize = 11.sp,
+            )
+        }
+
         if (showTokenMonitor) {
             Spacer(Modifier.height(6.dp))
             val statusColor = when {
@@ -1174,9 +1306,29 @@ fun ChatScreen(
     }
 }
 
+private fun splitThinkingContent(raw: String): Pair<String, String> {
+    val startIdx = raw.indexOf("<think>")
+    if (startIdx == -1) return "" to raw
+    val endIdx = raw.indexOf("</think>", startIdx + 7)
+    return if (endIdx == -1) {
+        val thinking = raw.substring(startIdx + 7).trim()
+        val before = raw.substring(0, startIdx).trim()
+        thinking to before
+    } else {
+        val thinking = raw.substring(startIdx + 7, endIdx).trim()
+        val answer = (raw.substring(0, startIdx) + raw.substring(endIdx + 8)).trim()
+        thinking to answer
+    }
+}
+
 @Composable
 fun MessageBubble(msg: ChatMessage) {
     val isUser = msg.role == "user"
+    val (thinkingText, answerText) = remember(msg.text, isUser) {
+        if (isUser) "" to msg.text else splitThinkingContent(msg.text)
+    }
+    var thinkingExpanded by remember { mutableStateOf(true) }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -1199,9 +1351,54 @@ fun MessageBubble(msg: ChatMessage) {
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(2.dp))
+                if (!isUser && thinkingText.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Obsidian,
+                        border = BorderStroke(1.dp, Cyan.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { thinkingExpanded = !thinkingExpanded },
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Razonamiento en tiempo real",
+                                    color = Cyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Icon(
+                                    imageVector = if (thinkingExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = Cyan,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            if (thinkingExpanded) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = thinkingText,
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = msg.text.ifEmpty { "Generando..." },
+                    text = when {
+                        answerText.isNotEmpty() -> answerText
+                        thinkingText.isNotEmpty() -> "Razonando..."
+                        else -> "Generando..."
+                    },
                     color = TextMain,
                     fontSize = 15.sp,
                     lineHeight = 21.sp,

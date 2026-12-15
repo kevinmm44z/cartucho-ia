@@ -20,12 +20,14 @@ private val Obsidian = Color(0xFF090B10)
 private val CardSurface = Color(0xFF12161F)
 private val Border = Color(0xFF1F2633)
 private val Cyan = Color(0xFF00E5FF)
+private val Emerald = Color(0xFF00E676)
 private val TextMain = Color(0xFFF1F5F9)
 private val TextMuted = Color(0xFF8A94A6)
 
 @Composable
 fun TermsScreen(onAccept: () -> Unit) {
     var accepted by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -36,41 +38,73 @@ fun TermsScreen(onAccept: () -> Unit) {
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
-            text = "Cartucho IA",
+            text = "Cartucho IA · v0.6",
             color = Cyan,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
         )
         Text(
-            text = "Términos y privacidad local",
+            text = "IA local + memoria externa portátil",
             style = MaterialTheme.typography.headlineSmall,
             color = TextMain,
             fontWeight = FontWeight.Bold,
         )
 
+        // Intro explaining Kyberos Manual
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = CardSurface,
+            border = BorderStroke(1.dp, Cyan.copy(alpha = 0.4f)),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "¿Qué es el cartucho «Kyberos Manual»?",
+                    color = Cyan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                )
+                Text(
+                    text = "Kyberos Manual es un documento técnico ficticio sobre un dispositivo inventado " +
+                        "(el Núcleo Kyberos MK-IV: 312 W, 48 V, 1200 Hz) que viene precompilado como cartucho .engram.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMain,
+                    lineHeight = 21.sp,
+                )
+                Text(
+                    text = "Sirve para demostrar que una IA pequeña puede consultar conocimiento externo en disco " +
+                        "sin copiar el manual en el prompt y sin reentrenar sus pesos. Puedes activar o desactivar " +
+                        "el switch del cartucho (ON/OFF) en el Chat o compilar tus propios PDF/MD en Forja.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                    lineHeight = 19.sp,
+                )
+            }
+        }
+
+        // Privacy & Terms
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = CardSurface,
             border = BorderStroke(1.dp, Border),
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Cartucho IA ejecuta modelos GGUF 100% en tu dispositivo mediante llama.cpp. " +
-                        "Tus conversaciones y cartuchos .engram nunca salen del teléfono.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "Términos y privacidad 100% local",
                     color = TextMain,
-                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
                 )
                 Text(
-                    text = "Al continuar aceptas:\n" +
-                        "• Usar los modelos locales de forma responsable y legal.\n" +
-                        "• Verificar siempre información crítica, ya que los modelos pequeños pueden cometer errores.\n" +
-                        "• Descargar modelos open-source desde Hugging Face o importar tus propios archivos .gguf.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "Los modelos GGUF se ejecutan localmente en tu teléfono mediante llama.cpp. " +
+                        "Ningún texto ni documento sale del dispositivo.\n\n" +
+                        "• Usa los modelos de forma responsable y legal.\n" +
+                        "• Verifica siempre datos críticos: los modelos locales pueden cometer errores.\n" +
+                        "• Puedes descargar Qwen3.5-0.8B (razonamiento) o Qwen2.5-0.5B desde Biblioteca, o importar tus propios .gguf.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
-                    lineHeight = 22.sp,
+                    lineHeight = 19.sp,
                 )
             }
         }
@@ -78,14 +112,14 @@ fun TermsScreen(onAccept: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { accepted = !accepted }
+                .clickable(enabled = !submitted) { accepted = !accepted }
                 .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(
                 checked = accepted,
-                onCheckedChange = { accepted = it },
+                onCheckedChange = { if (!submitted) accepted = it },
                 colors = CheckboxDefaults.colors(
                     uncheckedColor = Border,
                     checkedColor = Cyan,
@@ -100,18 +134,23 @@ fun TermsScreen(onAccept: () -> Unit) {
         }
 
         Button(
-            onClick = { if (accepted) onAccept() },
-            enabled = accepted,
+            onClick = {
+                if (accepted && !submitted) {
+                    submitted = true
+                    onAccept()
+                }
+            },
+            enabled = accepted && !submitted,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Cyan,
+                containerColor = Emerald,
                 contentColor = Obsidian,
                 disabledContainerColor = Border,
                 disabledContentColor = TextMuted,
             ),
         ) {
-            Text("Entendido y continuar", fontWeight = FontWeight.Bold)
+            Text(if (submitted) "Preparando..." else "Entendido y continuar", fontWeight = FontWeight.Bold)
         }
     }
 }

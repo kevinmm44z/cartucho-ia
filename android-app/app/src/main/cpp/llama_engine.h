@@ -28,13 +28,14 @@ public:
     using EventCallback = std::function<void(const std::string&)>;
 
     struct GenerationParams {
-        int n_ctx = 2048;
+        int n_ctx = 1024;
         int n_threads = 4;
         int max_tokens = 256;
         float temperature = 0.7f;
         uint32_t seed = 42;
         bool embeddings = false;
         bool apply_chat_template = true;
+        bool enable_thinking = false;
     };
 
     bool loadModel(const std::string& path, int nThreads, int ctxSize);
@@ -61,7 +62,7 @@ public:
     void applyResidualToTensor(ggml_tensor* tensor);
 
 private:
-    std::string formatPromptWithTemplate(const std::string& userPrompt) const;
+    std::string formatPromptWithTemplate(const std::string& userPrompt, bool enableThinking) const;
 
     mutable std::mutex mutex_;
     std::atomic<bool> stop_requested_{false};

@@ -327,7 +327,7 @@ void LLamaEngine::applyResidualToTensor(ggml_tensor* tensor) {
     }
 }
 
-std::string LLamaEngine::formatPromptWithTemplate(const std::string& userPrompt) const {
+std::string LLamaEngine::formatPromptWithTemplate(const std::string& userPrompt, bool enableThinking) const {
     if (!model_) return userPrompt;
 
     if (userPrompt.find("<|im_start|>") != std::string::npos ||
@@ -335,27 +335,39 @@ std::string LLamaEngine::formatPromptWithTemplate(const std::string& userPrompt)
         return userPrompt;
     }
 
-    const char* tmpl = llama_model_chat_template(model_);
+    const char* tmpl = llama_model_chat_template(model_, nullptr);
+    const std::string effective_user = enableThinking ? userPrompt : (userPrompt + " /no_think");
     llama_chat_message msgs[2] = {
         {"system", "Eres un asistente útil, claro y conciso. Responde en el mismo idioma del usuario."},
-        {"user", userPrompt.c_str()}
+        {"user", effective_user.c_str()}
     };
 
+    std::string result;
     if (tmpl && tmpl[0] != '\0') {
-        std::vector<char> formatted(userPrompt.size() * 2 + 512);
+        std::vector<char> formatted(effective_user.size() * 2 + 512);
         int32_t res = llama_chat_apply_template(tmpl, msgs, 2, true, formatted.data(), static_cast<int32_t>(formatted.size()));
         if (res > static_cast<int32_t>(formatted.size())) {
             formatted.resize(static_cast<size_t>(res) + 1);
             res = llama_chat_apply_template(tmpl, msgs, 2, true, formatted.data(), static_cast<int32_t>(formatted.size()));
         }
         if (res > 0) {
-            return std::string(formatted.data(), static_cast<size_t>(res));
+            result.assign(formatted.data(), static_cast<size_t>(res));
         }
     }
 
-    return "<|im_start|>system\nEres un asistente útil y conciso.<|im_end|>\n"
-           "<|im_start|>user\n" + userPrompt + "<|im_end|>\n"
-           "<|im_start|>assistant\n";
+    if (result.empty()) {
+        result = "<|im_start|>system\nEres un asistente útil y conciso.<|im_end|>\n"
+                 "<|im_start|>user\n" + effective_user + "<|im_end|>\n"
+                 "<|im_start|>assistant\n";
+    }
+
+    // For Qwen3 / Qwen3.5 thinking models: when thinking is OFF ("No razonar"),
+    // prefill an empty <think></think> block if not already present so the model
+    // jumps directly to the final answer without wasting tokens.
+    if (!enableThinking && result.find("<think>") == std::string::npos) {
+        result += "<think>\n\n</think>\n\n";
+    }
+    return result;
 }
 
 bool LLamaEngine::generateStream(const std::string& prompt,
@@ -379,10 +391,10 @@ bool LLamaEngine::generateStream(const std::string& prompt,
 
         const int safe_threads = std::max(1, std::min(params.n_threads, 8));
         llama_set_n_threads(context_, safe_threads, safe_threads);
-        llama_kv_cache_clear(context_);
+        llama_memory_clear(llama_get_memory(context_), true);
 
         const std::string effective_prompt = params.apply_chat_template
-            ? formatPromptWithTemplate(prompt)
+            ? formatPromptWithTemplate(prompt, params.enable_thinking)
             : prompt;
 
         const llama_vocab* vocab = llama_model_get_vocab(model_);
@@ -588,7 +600,7 @@ bool LLamaEngine::buildCartridge(const std::string& text, const std::string& out
         double_ids.push_back(sep_tok);
         double_ids.insert(double_ids.end(), chunk.begin(), chunk.end());
 
-        llama_kv_cache_clear(emb_ctx);
+        llama_memory_clear(llama_get_memory(emb_ctx), true);
         llama_batch base_batch = llama_batch_init(static_cast<int>(chunk.size()), 0, 1);
         for (int i = 0; i < static_cast<int>(chunk.size()); ++i) {
             base_batch.token[i] = chunk[i];
@@ -612,7 +624,7 @@ bool LLamaEngine::buildCartridge(const std::string& text, const std::string& out
         llama_batch_free(base_batch);
         if (!ok_base) continue;
 
-        llama_kv_cache_clear(emb_ctx);
+        llama_memory_clear(llama_get_memory(emb_ctx), true);
         llama_batch ctx_batch = llama_batch_init(static_cast<int>(double_ids.size()), 0, 1);
         for (int i = 0; i < static_cast<int>(double_ids.size()); ++i) {
             ctx_batch.token[i] = double_ids[i];

@@ -136,6 +136,7 @@ JNIEXPORT jstring JNICALL
 Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* env, jclass,
                                                                      jstring prompt, jfloat temperature,
                                                                      jint maxTokens, jint nThreads,
+                                                                     jboolean enableThinking,
                                                                      jobject callback) {
     if (!prompt) {
         return env->NewStringUTF("ERROR: Prompt nulo");
@@ -160,6 +161,7 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGenerateStream(JNIEnv* e
     params.n_threads = nThreads > 0 ? static_cast<int>(nThreads) : 4;
     params.embeddings = false;
     params.apply_chat_template = true;
+    params.enable_thinking = (enableThinking == JNI_TRUE);
 
     bool ok = engine.generateStream(
         prompt_s,

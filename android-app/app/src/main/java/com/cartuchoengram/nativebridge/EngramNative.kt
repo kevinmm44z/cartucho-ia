@@ -70,6 +70,7 @@ object EngramNative {
         temperature: Float,
         maxTokens: Int,
         nThreads: Int,
+        enableThinking: Boolean,
         callback: NativeGenerationCallback,
     ): String
 
