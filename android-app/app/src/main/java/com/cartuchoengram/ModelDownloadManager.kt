@@ -35,7 +35,7 @@ data class LocalModelEntry(
 class ModelDownloadManager(private val context: Context) {
     val catalog = listOf(
         RecommendedModel(
-            name = "Qwen3.5-0.8B (Razonamiento)",
+            name = "Qwen3.5-0.8B-Q4_K_M",
             fileName = "Qwen3.5-0.8B-Q4_K_M.gguf",
             url = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
             sizeMb = 508,

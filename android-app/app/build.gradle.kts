@@ -11,8 +11,8 @@ android {
         applicationId = "com.cartuchoengram"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.6.2"
+        versionCode = 9
+        versionName = "0.6.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
