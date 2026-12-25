@@ -114,8 +114,12 @@ int main() {
 
     std::cout << "C: model 896 compatible=" << reader.compatible(896) << "\n";
     std::cout << "C: model 2048 compatible=" << reader.compatible(2048) << "\n";
+    std::cout << "C: cache_hits=" << reader.telemetry().cache_hits
+              << " cache_misses=" << reader.telemetry().cache_misses
+              << " cache_bytes=" << reader.telemetry().cache_bytes << "\n";
     std::cout << "C: cartridge OFF/ON state simulation=toggled_cleanly\n";
 
     std::filesystem::remove_all(dir);
-    return (hit4 && sim>0.5 && gate>0.5 && cgate<0.2 && reader.compatible(896) && !reader.compatible(2048)) ? 0 : 3;
+    bool cache_ok = (reader.telemetry().cache_hits >= 1 && reader.telemetry().cache_misses == 1);
+    return (hit4 && sim>0.5 && gate>0.5 && cgate<0.2 && cache_ok && reader.compatible(896) && !reader.compatible(2048)) ? 0 : 3;
 }

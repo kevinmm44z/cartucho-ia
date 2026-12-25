@@ -1349,11 +1349,13 @@ fun ChatScreen(
                         HorizontalDivider(color = Border)
                         Spacer(Modifier.height(6.dp))
                         val mappedKb = telemetry.mappedBytes / 1024
+                        val cacheKb = telemetry.cacheBytes / 1024
                         Text(
                             text = "Velocidad: ${String.format("%.1f", telemetry.tokensPerSec)} tok/s · " +
                                 "Ctx: ${telemetry.ctxUsed}/${if (telemetry.ctxMax > 0) telemetry.ctxMax else engineSettings.nCtx}\n" +
                                 "Flash hits: ${telemetry.hits} · misses: ${telemetry.misses} · sim: ${String.format("%.3f", telemetry.lastSim)} · " +
-                                "lookup: ${String.format("%.0f", telemetry.lookupUs)} µs · mmap: $mappedKb KB",
+                                "lookup: ${String.format("%.0f", telemetry.lookupUs)} µs · mmap: $mappedKb KB\n" +
+                                "Caché RAM LRU: ${String.format("%.1f", telemetry.cacheHitRatePct)}% hit · $cacheKb KB · evic: ${telemetry.cacheEvictions}",
                             color = TextMuted,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,

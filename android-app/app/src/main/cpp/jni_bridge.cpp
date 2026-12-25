@@ -214,13 +214,19 @@ Java_com_cartuchoengram_nativebridge_EngramNative_nativeGetTelemetry(JNIEnv* env
     char buffer[768];
     std::snprintf(
         buffer, sizeof(buffer),
-        "{\"hits\":%llu,\"misses\":%llu,\"last_sim\":%.4f,\"last_gate\":%.4f,"
+        "{\"hits\":%llu,\"misses\":%llu,\"cache_hits\":%llu,\"cache_misses\":%llu,"
+        "\"cache_evictions\":%llu,\"cache_bytes\":%llu,"
+        "\"last_sim\":%.4f,\"last_gate\":%.4f,"
         "\"lookup_us\":%.2f,\"mapped_bytes\":%llu,\"tokens_per_sec\":%.2f,"
         "\"prompt_tokens\":%llu,\"generated_tokens\":%llu,\"ctx_used\":%llu,\"ctx_max\":%llu,"
         "\"cartridge_loaded\":%s,\"cartridge_enabled\":%s,\"cartridge_compatible\":%s,"
         "\"cartridge_hidden_size\":%d,\"cartridge_num_vectors\":%d,\"model_n_embd\":%d}",
         static_cast<unsigned long long>(t.hits),
         static_cast<unsigned long long>(t.misses),
+        static_cast<unsigned long long>(t.cache_hits),
+        static_cast<unsigned long long>(t.cache_misses),
+        static_cast<unsigned long long>(t.cache_evictions),
+        static_cast<unsigned long long>(t.cache_bytes),
         t.last_sim,
         t.last_gate,
         t.lookup_us,

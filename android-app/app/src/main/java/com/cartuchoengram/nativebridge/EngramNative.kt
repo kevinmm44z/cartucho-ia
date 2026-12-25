@@ -14,6 +14,10 @@ data class ModelInfoSnapshot(
 data class TelemetrySnapshot(
     val hits: Long = 0L,
     val misses: Long = 0L,
+    val cacheHits: Long = 0L,
+    val cacheMisses: Long = 0L,
+    val cacheEvictions: Long = 0L,
+    val cacheBytes: Long = 0L,
     val lastSim: Double = 0.0,
     val lastGate: Double = 0.0,
     val lookupUs: Double = 0.0,
@@ -29,7 +33,13 @@ data class TelemetrySnapshot(
     val cartridgeHiddenSize: Int = 0,
     val cartridgeNumVectors: Int = 0,
     val modelNEmbd: Int = 0,
-)
+) {
+    val cacheHitRatePct: Double
+        get() {
+            val total = cacheHits + cacheMisses
+            return if (total > 0L) (100.0 * cacheHits) / total else 0.0
+        }
+}
 
 object EngramNative {
     @Volatile
@@ -110,6 +120,10 @@ object EngramNative {
             TelemetrySnapshot(
                 hits = json.optLong("hits", 0L),
                 misses = json.optLong("misses", 0L),
+                cacheHits = json.optLong("cache_hits", 0L),
+                cacheMisses = json.optLong("cache_misses", 0L),
+                cacheEvictions = json.optLong("cache_evictions", 0L),
+                cacheBytes = json.optLong("cache_bytes", 0L),
                 lastSim = json.optDouble("last_sim", 0.0),
                 lastGate = json.optDouble("last_gate", 0.0),
                 lookupUs = json.optDouble("lookup_us", 0.0),
