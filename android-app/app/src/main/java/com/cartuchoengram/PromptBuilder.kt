@@ -13,13 +13,19 @@ object PromptBuilder {
         maxTurns: Int = 6,
         systemProfile: String = SystemEngramProfile.CONCISO.id,
         activeCartridgeName: String? = null,
+        flashContext: String? = null,
     ): String {
         val profile = SystemEngramProfile.fromId(systemProfile)
-        val systemText = if (!activeCartridgeName.isNullOrBlank()) {
-            "${profile.instruction}\n[System-Engram activo: ${profile.label} | Cartucho: $activeCartridgeName]"
-        } else {
-            profile.instruction
+        val systemBuilder = StringBuilder(profile.instruction)
+        if (!activeCartridgeName.isNullOrBlank()) {
+            systemBuilder.append("\n[System-Engram activo: ").append(profile.label)
+                .append(" | Cartucho: ").append(activeCartridgeName).append("]")
         }
+        if (!flashContext.isNullOrBlank()) {
+            systemBuilder.append("\n[ENGRAM-FLASH]: ").append(flashContext)
+                .append("\nUsa estos datos exactos del cartucho si responden la pregunta.")
+        }
+        val systemText = systemBuilder.toString()
 
         val cleanHistory = history
             .filter { it.text.isNotBlank() && (it.role == "user" || it.role == "assistant") }

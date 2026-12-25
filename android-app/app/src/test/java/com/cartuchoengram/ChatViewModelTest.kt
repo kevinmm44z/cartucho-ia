@@ -98,6 +98,40 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun flash_engram_facts_writes_retrieves_and_runs_swap_benchmark() {
+        val cartDir = tempFolder.newFolder("kyberos_test.engram")
+        val doc = """
+            # Manual de Prueba
+            El consumo nominal del Núcleo Kyberos MK-IV es de 312 vatios a 48 voltios.
+            La frecuencia principal de comunicaciones es 731.45 MHz con latencia de 27 milisegundos.
+            El código de error W88 indica presión criogénica alta.
+        """.trimIndent()
+        val count = FlashEngramFacts.writeFacts(cartDir.absolutePath, doc)
+        assertEquals(3, count)
+
+        val hit = FlashEngramFacts.retrieve(cartDir.absolutePath, "¿Cuál es el consumo nominal de Kyberos MK-IV?")
+        assertTrue(hit.matchedCount >= 1)
+        assertTrue(hit.combinedText.contains("312 vatios"))
+
+        val prompt = PromptBuilder.buildConversationPrompt(
+            history = emptyList(),
+            latestUserPrompt = "¿Cuál es el consumo nominal?",
+            enableThinking = false,
+            activeCartridgeName = "Kyberos Manual",
+            flashContext = hit.combinedText,
+        )
+        assertTrue(prompt.contains("[ENGRAM-FLASH]"))
+        assertTrue(prompt.contains("312 vatios"))
+
+        val benchDir = tempFolder.newFolder("bench_cache")
+        val report = FlashEngramFacts.runOnDeviceSwapBenchmark(benchDir)
+        assertEquals(16, report.slabMb)
+        assertEquals(1, report.ramCacheMb)
+        assertTrue(report.hitRatePct > 30.0)
+        assertTrue(report.p50Us >= 0.0)
+    }
+
+    @Test
     fun native_load_safe_returns_clean_error_when_jni_absent_on_jvm() {
         val res = EngramNative.loadModelSafe("/nonexistent/model.gguf", 4, 1024)
         assertFalse(res.success)

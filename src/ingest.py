@@ -137,8 +137,13 @@ class TrainFreeDocumentIngestor:
         total_candidates = 0
         selected = 0
 
+        fact_lines: list[str] = []
         for path in doc_list:
             text = clean_text(read_document(path))
+            for para in text.split("\n"):
+                p = para.strip()
+                if len(p) >= 12 and not p.startswith("#"):
+                    fact_lines.append(p)
             chunks = chunk_text(text, self.tokenizer)
 
             for chunk in chunks:
@@ -189,6 +194,9 @@ class TrainFreeDocumentIngestor:
                     selected += 1
 
         self.cartridge.flush_memmaps()
+        if fact_lines:
+            facts_path = Path(self.cartridge.path) / "facts.txt"
+            facts_path.write_text("\n".join(fact_lines) + "\n", encoding="utf-8")
         elapsed = time.perf_counter() - started
         print(f"Tiempo de ingesta doble pasada={elapsed:.3f} s")
         return total_candidates, selected, len(doc_list)

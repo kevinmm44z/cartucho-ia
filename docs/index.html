@@ -125,8 +125,8 @@
         razonamiento en tiempo real opcional y cartuchos <code>.engram</code> con caché Flash ↔ RAM.
       </p>
       <div class="cta-row">
-        <a class="btn-primary" href="https://github.com/kevinmm44z/cartucho-ia/releases/download/v0.9.0/app-debug.apk">
-          ⬇ Descargar APK v0.9.0
+        <a class="btn-primary" href="https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.0.0/app-debug.apk">
+          ⬇ Descargar APK v1.0.0
         </a>
         <a class="btn-secondary" href="https://github.com/kevinmm44z/cartucho-ia/releases">
           Ver todas las versiones
@@ -163,12 +163,12 @@
     </div>
 
     <section class="metrics">
-      <h2>Resultados medidos (Apple M1 · CPU / SSD local)</h2>
+      <h2>Resultados medidos (Apple M1 · SSD real + Qwen2.5-0.5B MPS)</h2>
       <div class="stats-row">
-        <div class="stat"><div class="val">70.5%</div><div class="lbl">Hit-rate con caché de 4 MB sobre tabla de 128 MB</div></div>
-        <div class="stat"><div class="val">0.33 µs</div><div class="lbl">Latencia P50 Flash-Engram LRU</div></div>
-        <div class="stat"><div class="val">4,369/s</div><div class="lbl">Ingesta batch int8 en cartucho v2</div></div>
-        <div class="stat"><div class="val">10/10</div><div class="lbl">Actualizaciones dinámicas sin fugas</div></div>
+        <div class="stat"><div class="val">5% → 90%</div><div class="lbl">Precisión en 20 hechos inéditos con Dual-Path Flash-Engram</div></div>
+        <div class="stat"><div class="val">2.15B</div><div class="lbl">Parámetros Engram INT4 en 1 GB Flash con solo 8 MB RAM (128x)</div></div>
+        <div class="stat"><div class="val">43.6 µs</div><div class="lbl">Latencia P50 multi-head K=4 (0.087% sobre 20 tok/s)</div></div>
+        <div class="stat"><div class="val">0.991</div><div class="lbl">Similitud coseno INT4 group-32 (3.56x más compacto que FP16)</div></div>
       </div>
     </section>
 

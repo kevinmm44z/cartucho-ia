@@ -15,10 +15,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cartuchoengram.nativebridge.EngramNative
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Obsidian = Color(0xFF090B10)
 private val CardSurface = Color(0xFF12161F)
@@ -45,6 +49,10 @@ fun SettingsScreen(
     var enableThinking by remember(engineSettings.enableThinking) { mutableStateOf(engineSettings.enableThinking) }
     var systemProfile by remember(engineSettings.systemProfile) { mutableStateOf(engineSettings.systemProfile) }
     val activeProfileObj = remember(systemProfile) { SystemEngramProfile.fromId(systemProfile) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isRunningBench by remember { mutableStateOf(false) }
+    var swapReport by remember { mutableStateOf<OnDeviceSwapReport?>(null) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -302,6 +310,55 @@ fun SettingsScreen(
                             uncheckedTrackColor = Border,
                         ),
                     )
+                }
+            }
+
+            // On-device Flash-Engram Swap Lab (tests this phone's real Flash <-> RAM LRU speed)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Laboratorio Flash-Engram (este teléfono)", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Prueba real de swap INT4 en tu almacenamiento (16 MB Flash / 1 MB caché RAM = 16x menos RAM, 4 cabezas/token).",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (!isRunningBench) {
+                                isRunningBench = true
+                                scope.launch {
+                                    swapReport = withContext(Dispatchers.IO) {
+                                        FlashEngramFacts.runOnDeviceSwapBenchmark(context.cacheDir)
+                                    }
+                                    isRunningBench = false
+                                }
+                            }
+                        },
+                        enabled = !isRunningBench,
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, Cyan.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            if (isRunningBench) "Midiendo Flash ↔ RAM..." else "Ejecutar prueba Flash-Engram",
+                            color = Cyan,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    swapReport?.let { r ->
+                        Text(
+                            text = "Tabla INT4: ${r.slabMb} MB (${String.format("%.1f", r.effectiveParamsMillions)}M params) · Caché RAM: ${r.ramCacheMb} MB\n" +
+                                "Hit-rate LRU: ${String.format("%.1f", r.hitRatePct)}% · P50: ${String.format("%.0f", r.p50Us)} µs · P95: ${String.format("%.0f", r.p95Us)} µs\n" +
+                                "Overhead estimado sobre 20 tok/s: ${String.format("%.2f", r.projected2BOverheadPct)}%",
+                            color = Cyan,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
                 }
             }
 

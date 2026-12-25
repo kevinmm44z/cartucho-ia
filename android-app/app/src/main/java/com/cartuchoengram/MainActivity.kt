@@ -509,6 +509,7 @@ fun CartuchoEngramApp() {
                                     modelInfo = modelInfo,
                                     isLoadingModel = isLoadingModel,
                                     cartridgeName = cartridgeName,
+                                    cartridgePath = cartridgePath,
                                     cartridgeEnabled = cartridgeEnabled,
                                     telemetry = telemetry,
                                     messages = chatMessages,
@@ -1027,6 +1028,7 @@ fun ChatScreen(
     modelInfo: ModelInfoSnapshot,
     isLoadingModel: Boolean,
     cartridgeName: String,
+    cartridgePath: String?,
     cartridgeEnabled: Boolean,
     telemetry: TelemetrySnapshot,
     messages: MutableList<ChatMessage>,
@@ -1077,32 +1079,36 @@ fun ChatScreen(
         inputText = ""
         isGenerating = true
 
-        val activeCartForPrompt = if (cartridgeEnabled && telemetry.cartridgeLoaded) cartridgeName else null
-        val formattedPrompt = if (compareOnOff) {
-            PromptBuilder.buildConversationPrompt(
-                history = emptyList(),
-                latestUserPrompt = prompt,
-                enableThinking = engineSettings.enableThinking,
-                systemProfile = engineSettings.systemProfile,
-                activeCartridgeName = activeCartForPrompt,
-            )
-        } else {
-            PromptBuilder.buildConversationPrompt(
-                history = priorHistory,
-                latestUserPrompt = prompt,
-                enableThinking = engineSettings.enableThinking,
-                systemProfile = engineSettings.systemProfile,
-                activeCartridgeName = activeCartForPrompt,
-            )
-        }
-
         scope.launch {
+            val activeCartForPrompt = if (cartridgeEnabled && telemetry.cartridgeLoaded) cartridgeName else null
+            val flashHit = if ((cartridgeEnabled || compareOnOff) && cartridgePath != null) {
+                withContext(Dispatchers.IO) { FlashEngramFacts.retrieve(cartridgePath, prompt) }
+            } else {
+                FlashFactHit("", 0, 0, 0L)
+            }
+
             if (compareOnOff && telemetry.cartridgeLoaded) {
                 val prevEnabled = cartridgeEnabled
+                val promptOff = PromptBuilder.buildConversationPrompt(
+                    history = emptyList(),
+                    latestUserPrompt = prompt,
+                    enableThinking = engineSettings.enableThinking,
+                    systemProfile = engineSettings.systemProfile,
+                    activeCartridgeName = null,
+                    flashContext = null,
+                )
+                val promptOn = PromptBuilder.buildConversationPrompt(
+                    history = emptyList(),
+                    latestUserPrompt = prompt,
+                    enableThinking = engineSettings.enableThinking,
+                    systemProfile = engineSettings.systemProfile,
+                    activeCartridgeName = cartridgeName,
+                    flashContext = flashHit.combinedText.ifBlank { null },
+                )
                 val (offText, onText, onHits, onGate) = withContext(Dispatchers.IO) {
                     EngramNative.nativeSetCartridgeEnabled(false)
                     val respOff = EngramNative.nativeGenerateStream(
-                        formattedPrompt,
+                        promptOff,
                         0.0f,
                         engineSettings.maxTokens.coerceAtMost(128),
                         engineSettings.nThreads,
@@ -1111,7 +1117,7 @@ fun ChatScreen(
                     )
                     EngramNative.nativeSetCartridgeEnabled(true)
                     val respOn = EngramNative.nativeGenerateStream(
-                        formattedPrompt,
+                        promptOn,
                         0.0f,
                         engineSettings.maxTokens.coerceAtMost(128),
                         engineSettings.nThreads,
@@ -1124,7 +1130,7 @@ fun ChatScreen(
                 }
                 if (responseIdx < messages.size) {
                     messages[responseIdx] = messages[responseIdx].copy(
-                        text = "[OFF · Sin cartucho]\n$offText\n\n[ON · $cartridgeName | hits=$onHits | g_t=$onGate]\n$onText",
+                        text = "[OFF · Sin cartucho]\n$offText\n\n[ON · $cartridgeName · Dual-Path Flash ${flashHit.lookupUs} µs | hits=$onHits | g_t=$onGate]\n$onText",
                     )
                 }
                 isGenerating = false
@@ -1132,6 +1138,15 @@ fun ChatScreen(
                 onPersistMessages()
                 return@launch
             }
+
+            val formattedPrompt = PromptBuilder.buildConversationPrompt(
+                history = priorHistory,
+                latestUserPrompt = prompt,
+                enableThinking = engineSettings.enableThinking,
+                systemProfile = engineSettings.systemProfile,
+                activeCartridgeName = activeCartForPrompt,
+                flashContext = if (cartridgeEnabled) flashHit.combinedText.ifBlank { null } else null,
+            )
 
             val tokenBuffer = StringBuilder()
             val bufferLock = Any()
@@ -1799,13 +1814,17 @@ fun ForgeScreen(
                 scope.launch {
                     val dir = File(CartridgeCatalog.engramRoot(context), "$safeName.engram").absolutePath
                     val ok = withContext(Dispatchers.IO) {
-                        EngramNative.nativeBuildCartridge(
+                        val built = EngramNative.nativeBuildCartridge(
                             documentText,
                             dir,
                             modelName,
                             modelInfo.nEmbd,
                             modelInfo.vocabSize,
                         )
+                        if (built) {
+                            FlashEngramFacts.writeFacts(dir, documentText)
+                        }
+                        built
                     }
                     isBuilding = false
                     if (ok) {
