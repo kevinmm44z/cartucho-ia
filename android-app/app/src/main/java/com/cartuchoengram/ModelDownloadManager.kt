@@ -25,11 +25,19 @@ data class RecommendedModel(
     val supportsThinking: Boolean = false,
 )
 
+data class GgufHeaderInfo(
+    val version: Int,
+    val tensorCount: Long,
+    val kvCount: Long,
+)
+
 data class LocalModelEntry(
     val name: String,
     val path: String,
     val sizeBytes: Long,
     val isValidGguf: Boolean,
+    val ggufVersion: Int = 0,
+    val tensorCount: Long = 0L,
 )
 
 class ModelDownloadManager(private val context: Context) {
@@ -71,16 +79,29 @@ class ModelDownloadManager(private val context: Context) {
 
     fun modelsDir(): File = File(context.filesDir, "models").apply { mkdirs() }
 
+    fun cleanupOrphanPartFiles(): Int {
+        var removed = 0
+        modelsDir().listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".part") && file.name !in downloadJobs.keys.map { "$it.part" }) {
+                if (file.delete()) removed++
+            }
+        }
+        return removed
+    }
+
     fun listLocalModels(): List<LocalModelEntry> {
         return modelsDir().listFiles()
             ?.filter { it.isFile && it.name.lowercase().endsWith(".gguf") && it.length() > 64L }
             ?.sortedByDescending { it.lastModified() }
             ?.map { file ->
+                val header = readGgufHeader(file)
                 LocalModelEntry(
                     name = file.nameWithoutExtension,
                     path = file.absolutePath,
                     sizeBytes = file.length(),
-                    isValidGguf = isValidGgufFile(file),
+                    isValidGguf = header != null,
+                    ggufVersion = header?.version ?: 0,
+                    tensorCount = header?.tensorCount ?: 0L,
                 )
             }
             .orEmpty()
@@ -235,21 +256,43 @@ class ModelDownloadManager(private val context: Context) {
     }
 
     companion object {
-        fun isValidGgufFile(file: File): Boolean {
-            if (!file.exists() || !file.isFile || file.length() < 64L) return false
+        fun readGgufHeader(file: File): GgufHeaderInfo? {
+            if (!file.exists() || !file.isFile || file.length() < 24L) return null
             return try {
                 FileInputStream(file).use { fis ->
-                    val magic = ByteArray(4)
-                    fis.read(magic) == 4 &&
-                        magic[0] == 'G'.code.toByte() &&
-                        magic[1] == 'G'.code.toByte() &&
-                        magic[2] == 'U'.code.toByte() &&
-                        magic[3] == 'F'.code.toByte()
+                    val hdr = ByteArray(24)
+                    if (fis.read(hdr) != 24) return null
+                    if (hdr[0] != 'G'.code.toByte() || hdr[1] != 'G'.code.toByte() ||
+                        hdr[2] != 'U'.code.toByte() || hdr[3] != 'F'.code.toByte()
+                    ) {
+                        return null
+                    }
+                    fun u32le(off: Int): Int =
+                        (hdr[off].toInt() and 0xFF) or
+                            ((hdr[off + 1].toInt() and 0xFF) shl 8) or
+                            ((hdr[off + 2].toInt() and 0xFF) shl 16) or
+                            ((hdr[off + 3].toInt() and 0xFF) shl 24)
+                    fun i64le(off: Int): Long {
+                        var v = 0L
+                        for (i in 0..7) {
+                            v = v or ((hdr[off + i].toLong() and 0xFFL) shl (i * 8))
+                        }
+                        return v
+                    }
+                    val version = u32le(4)
+                    if (version !in 1..5) return null
+                    GgufHeaderInfo(
+                        version = version,
+                        tensorCount = i64le(8),
+                        kvCount = i64le(16),
+                    )
                 }
             } catch (_: Exception) {
-                false
+                null
             }
         }
+
+        fun isValidGgufFile(file: File): Boolean = readGgufHeader(file) != null
     }
 }
 

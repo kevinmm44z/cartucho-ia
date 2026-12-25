@@ -38,6 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
+import android.speech.tts.TextToSpeech
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.cartuchoengram.nativebridge.EngramNative
 import com.cartuchoengram.nativebridge.EngramNative.NativeGenerationCallback
 import com.cartuchoengram.nativebridge.ModelInfoSnapshot
@@ -48,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 private val Obsidian = Color(0xFF090B10)
 private val CardSurface = Color(0xFF12161F)
@@ -154,7 +158,7 @@ fun CartuchoEngramApp() {
     var screen by remember { mutableStateOf(if (firstRun.acceptedTerms()) "main" else "terms") }
     var tab by remember { mutableStateOf(0) }
 
-    var engineSettings by remember { mutableStateOf(EngineSettings()) }
+    var engineSettings by remember { mutableStateOf(firstRun.loadEngineSettings()) }
     var modelName by remember { mutableStateOf("Sin modelo cargado") }
     var modelPath by remember { mutableStateOf<String?>(null) }
     var modelInfo by remember { mutableStateOf(ModelInfoSnapshot()) }
@@ -170,10 +174,28 @@ fun CartuchoEngramApp() {
     var localModels by remember { mutableStateOf<List<LocalModelEntry>>(emptyList()) }
     var localCartridges by remember { mutableStateOf<List<LocalCartridgeEntry>>(emptyList()) }
     var isKyberosDismissed by remember { mutableStateOf(installer.isKyberosDismissed()) }
+    var deviceCaps by remember { mutableStateOf(DeviceProbe.inspect(context)) }
 
     var settingsExpanded by remember { mutableStateOf(false) }
-    var showTokenMonitor by remember { mutableStateOf(true) }
+    var showTokenMonitor by remember { mutableStateOf(firstRun.showTokenMonitor()) }
     var showModelSelector by remember { mutableStateOf(false) }
+
+    // Local on-device TTS (0 MB extra, works completely offline)
+    val tts = remember {
+        var instance: TextToSpeech? = null
+        instance = TextToSpeech(context.applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                instance?.language = Locale("es", "MX")
+            }
+        }
+        instance
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            tts.stop()
+            tts.shutdown()
+        }
+    }
 
     // Active chat state (persisted in ChatHistoryManager)
     var activeChatId by remember { mutableStateOf(history.newChatId()) }
@@ -270,6 +292,7 @@ fun CartuchoEngramApp() {
     LaunchedEffect(Unit) {
         var crashedModelName: String? = null
         withContext(Dispatchers.IO) {
+            downloadManager.cleanupOrphanPartFiles()
             val installed = installer.installIfNeeded()
             val availableCartridges = CartridgeCatalog.listCartridges(context)
             val savedCart = firstRun.lastCartridgePath()?.let { p -> availableCartridges.find { it.path == p } }
@@ -511,8 +534,18 @@ fun CartuchoEngramApp() {
                                         }
                                     },
                                     onToggleThinking = { enabled ->
-                                        engineSettings = engineSettings.copy(enableThinking = enabled)
+                                        val updated = engineSettings.copy(enableThinking = enabled)
+                                        engineSettings = updated
+                                        firstRun.saveEngineSettings(updated)
                                     },
+                                    onSpeakText = { text ->
+                                        val clean = PromptBuilder.stripThinking(text)
+                                        if (clean.isNotBlank()) {
+                                            tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "cartucho_tts")
+                                        }
+                                    },
+                                    onStopSpeaking = { tts.stop() },
+                                    onNotify = { msg -> scope.launch { showNotice(msg) } },
                                     onOpenSettings = { settingsExpanded = true },
                                     onTelemetryUpdated = { scope.launch { refreshNativeStateAsync() } },
                                     onPersistMessages = {
@@ -637,6 +670,19 @@ fun CartuchoEngramApp() {
                                             }
                                         }
                                     },
+                                    onShareCartridge = { entry ->
+                                        scope.launch {
+                                            val zipRes = withContext(Dispatchers.IO) {
+                                                runCatching { CartridgeSharer.zipCartridgeToCache(context, entry.path, entry.name) }
+                                            }
+                                            zipRes.onSuccess { zipFile ->
+                                                CartridgeSharer.shareZip(context, zipFile, entry.name)
+                                            }.onFailure { err ->
+                                                showNotice("Error al exportar cartucho: ${err.message}")
+                                            }
+                                        }
+                                    },
+                                    deviceCaps = deviceCaps,
                                 )
                             }
 
@@ -646,6 +692,7 @@ fun CartuchoEngramApp() {
                                     onSettingsChanged = { newSettings ->
                                         val ctxChanged = newSettings.nCtx != engineSettings.nCtx
                                         engineSettings = newSettings
+                                        firstRun.saveEngineSettings(newSettings)
                                         val currentPath = modelPath
                                         if (ctxChanged && currentPath != null) {
                                             scope.launch { activateModel(currentPath, modelName, newSettings) }
@@ -653,7 +700,10 @@ fun CartuchoEngramApp() {
                                     },
                                     onClose = { settingsExpanded = false },
                                     showTokenMonitor = showTokenMonitor,
-                                    onTokenMonitorChanged = { showTokenMonitor = it },
+                                    onTokenMonitorChanged = {
+                                        showTokenMonitor = it
+                                        firstRun.saveShowTokenMonitor(it)
+                                    },
                                 )
                             }
 
@@ -737,9 +787,11 @@ fun FirstModelDownloadScreen(
     onModelDownloadedAndReady: (String, String) -> Unit,
     onSkip: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val model = remember { manager.catalog.first { it.recommended } }
     val state by manager.state(model).collectAsState()
+    val caps = remember { DeviceProbe.inspect(context) }
 
     Column(
         modifier = Modifier
@@ -750,19 +802,34 @@ fun FirstModelDownloadScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Spacer(Modifier.height(12.dp))
-        Text("Configuración inicial", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Asistente interactivo · 100% offline", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(
-            text = "Descarga tu modelo base",
+            text = "Prepara tu motor de IA local",
             style = MaterialTheme.typography.headlineSmall,
             color = TextMain,
             fontWeight = FontWeight.Bold,
         )
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = CardSurface,
+            border = BorderStroke(1.dp, Border),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Tu teléfono detectado", color = Cyan, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    "RAM: ${caps.availableRamMb} MB libres / ${caps.totalRamMb} MB · Espacio libre: ${caps.freeStorageMb} MB · ${caps.cpuCores} núcleos",
+                    color = TextMain,
+                    fontSize = 12.sp,
+                )
+                Text("Recomendación: ${caps.recommendedTier}", color = Emerald, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
         Text(
-            text = "${model.name} (~${model.sizeMb} MB) es más estable y soporta modo de razonamiento en tiempo real (inicia en «No razonar» por defecto).",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "${model.name} (~${model.sizeMb} MB, Q4_K_M = comprimido en 4 bits para caber en celular) es compatible con el cartucho precargado Kyberos Manual (d=1024). Inicia en «No razonar» para respuestas rápidas.",
+            style = MaterialTheme.typography.bodySmall,
             color = TextMuted,
-            lineHeight = 22.sp,
+            lineHeight = 19.sp,
         )
         if (isOpeningChat) {
             LinearProgressIndicator(
@@ -970,11 +1037,15 @@ fun ChatScreen(
     onOpenLibrary: () -> Unit,
     onToggleCartridge: (Boolean) -> Unit,
     onToggleThinking: (Boolean) -> Unit,
+    onSpeakText: (String) -> Unit,
+    onStopSpeaking: () -> Unit,
+    onNotify: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onTelemetryUpdated: () -> Unit,
     onPersistMessages: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
     var inputText by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
@@ -994,25 +1065,68 @@ fun ChatScreen(
         }
     }
 
-    fun sendPrompt(rawPrompt: String) {
+    fun sendPrompt(rawPrompt: String, compareOnOff: Boolean = false) {
         val prompt = rawPrompt.trim()
         if (prompt.isEmpty() || isGenerating) return
         if (modelPath == null || !modelInfo.loaded) return
 
+        val priorHistory = messages.toList()
         messages.add(ChatMessage("user", prompt, System.currentTimeMillis()))
         messages.add(ChatMessage("assistant", "", System.currentTimeMillis()))
         val responseIdx = messages.lastIndex
         inputText = ""
         isGenerating = true
 
+        val formattedPrompt = if (compareOnOff) {
+            PromptBuilder.buildConversationPrompt(emptyList(), prompt, engineSettings.enableThinking)
+        } else {
+            PromptBuilder.buildConversationPrompt(priorHistory, prompt, engineSettings.enableThinking)
+        }
+
         scope.launch {
+            if (compareOnOff && telemetry.cartridgeLoaded) {
+                val prevEnabled = cartridgeEnabled
+                val (offText, onText, onHits, onGate) = withContext(Dispatchers.IO) {
+                    EngramNative.nativeSetCartridgeEnabled(false)
+                    val respOff = EngramNative.nativeGenerateStream(
+                        formattedPrompt,
+                        0.0f,
+                        engineSettings.maxTokens.coerceAtMost(128),
+                        engineSettings.nThreads,
+                        false,
+                        NativeGenerationCallback {},
+                    )
+                    EngramNative.nativeSetCartridgeEnabled(true)
+                    val respOn = EngramNative.nativeGenerateStream(
+                        formattedPrompt,
+                        0.0f,
+                        engineSettings.maxTokens.coerceAtMost(128),
+                        engineSettings.nThreads,
+                        false,
+                        NativeGenerationCallback {},
+                    )
+                    val telAfter = EngramNative.getTelemetrySafe()
+                    EngramNative.nativeSetCartridgeEnabled(prevEnabled)
+                    arrayOf(respOff.trim(), respOn.trim(), telAfter.hits.toString(), String.format("%.2f", telAfter.lastGate))
+                }
+                if (responseIdx < messages.size) {
+                    messages[responseIdx] = messages[responseIdx].copy(
+                        text = "[OFF · Sin cartucho]\n$offText\n\n[ON · $cartridgeName | hits=$onHits | g_t=$onGate]\n$onText",
+                    )
+                }
+                isGenerating = false
+                onTelemetryUpdated()
+                onPersistMessages()
+                return@launch
+            }
+
             val tokenBuffer = StringBuilder()
             val bufferLock = Any()
             var lastUiFlush = 0L
 
             val finalResult = withContext(Dispatchers.IO) {
                 EngramNative.nativeGenerateStream(
-                    prompt,
+                    formattedPrompt,
                     engineSettings.temperature,
                     engineSettings.maxTokens,
                     engineSettings.nThreads,
@@ -1163,6 +1277,27 @@ fun ChatScreen(
                 color = TextMuted,
                 fontSize = 11.sp,
             )
+            if (telemetry.cartridgeLoaded && modelInfo.loaded) {
+                FilterChip(
+                    selected = false,
+                    enabled = !isGenerating && inputText.isNotBlank(),
+                    onClick = { sendPrompt(inputText, compareOnOff = true) },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("Comparar ON/OFF", fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = CardSurface,
+                        labelColor = Cyan,
+                        iconColor = Cyan,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = !isGenerating && inputText.isNotBlank(),
+                        selected = false,
+                        borderColor = Cyan.copy(alpha = 0.4f),
+                    ),
+                )
+            }
         }
 
         if (showTokenMonitor) {
@@ -1307,7 +1442,27 @@ fun ChatScreen(
                 contentPadding = PaddingValues(vertical = 6.dp),
             ) {
                 items(messages) { msg ->
-                    MessageBubble(msg)
+                    val isLastAssistant = msg.role == "assistant" && msg === messages.lastOrNull()
+                    MessageBubble(
+                        msg = msg,
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(PromptBuilder.stripThinking(msg.text)))
+                            onNotify("Respuesta copiada")
+                        },
+                        onSpeak = { onSpeakText(msg.text) },
+                        onStopSpeak = onStopSpeaking,
+                        onRegenerate = if (isLastAssistant && !isGenerating && messages.size >= 2) {
+                            {
+                                val lastUser = messages.lastOrNull { it.role == "user" }?.text
+                                if (lastUser != null) {
+                                    messages.removeAt(messages.lastIndex)
+                                    val userIdx = messages.indexOfLast { it.role == "user" }
+                                    if (userIdx >= 0) messages.removeAt(userIdx)
+                                    sendPrompt(lastUser)
+                                }
+                            }
+                        } else null,
+                    )
                 }
             }
         }
@@ -1378,7 +1533,13 @@ private fun splitThinkingContent(raw: String): Pair<String, String> {
 }
 
 @Composable
-fun MessageBubble(msg: ChatMessage) {
+fun MessageBubble(
+    msg: ChatMessage,
+    onCopy: (() -> Unit)? = null,
+    onSpeak: (() -> Unit)? = null,
+    onStopSpeak: (() -> Unit)? = null,
+    onRegenerate: (() -> Unit)? = null,
+) {
     val isUser = msg.role == "user"
     val (thinkingText, answerText) = remember(msg.text, isUser) {
         if (isUser) "" to msg.text else splitThinkingContent(msg.text)
@@ -1459,6 +1620,32 @@ fun MessageBubble(msg: ChatMessage) {
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
                 )
+                if (!isUser && msg.text.isNotBlank() && onCopy != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onCopy, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar", tint = TextMuted, modifier = Modifier.size(16.dp))
+                        }
+                        if (onSpeak != null) {
+                            IconButton(onClick = onSpeak, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.VolumeUp, contentDescription = "Leer en voz alta (TTS local)", tint = Cyan, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        if (onStopSpeak != null) {
+                            IconButton(onClick = onStopSpeak, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.VolumeOff, contentDescription = "Detener voz", tint = TextMuted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        if (onRegenerate != null) {
+                            IconButton(onClick = onRegenerate, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Regenerar", tint = TextMuted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1653,6 +1840,8 @@ fun LibraryScreen(
     onDeleteCartridge: (LocalCartridgeEntry) -> Unit,
     onImportEngramTree: (Uri) -> Unit,
     onRestoreKyberos: () -> Unit,
+    onShareCartridge: (LocalCartridgeEntry) -> Unit,
+    deviceCaps: DeviceCapabilities,
 ) {
     val engramPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) onImportEngramTree(uri)
@@ -1675,6 +1864,19 @@ fun LibraryScreen(
                 color = TextMuted,
                 fontSize = 13.sp,
             )
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Text(
+                    text = "RAM libre: ${deviceCaps.availableRamMb}/${deviceCaps.totalRamMb} MB · Espacio libre: ${deviceCaps.freeStorageMb} MB",
+                    color = Cyan,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
 
         if (isLoadingModel) {
@@ -1734,7 +1936,11 @@ fun LibraryScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(entry.name, color = TextMain, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("$sizeMb MB · GGUF local", color = TextMuted, fontSize = 12.sp)
+                            Text(
+                                "$sizeMb MB · GGUF v${if (entry.ggufVersion > 0) entry.ggufVersion else "?"} · ${entry.tensorCount} tensores",
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                            )
                         }
                         if (isActive) {
                             StatusBadge("Activo", Emerald)
@@ -1828,6 +2034,14 @@ fun LibraryScreen(
                                     colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
                                 ) { Text("Activar", fontWeight = FontWeight.Bold) }
                             }
+                            OutlinedButton(
+                                onClick = { onShareCartridge(cart) },
+                                border = BorderStroke(1.dp, Border),
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, tint = Cyan, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Compartir", color = TextMain, fontSize = 12.sp)
+                            }
                             TextButton(onClick = { onDeleteCartridge(cart) }) {
                                 Text("Eliminar", color = ErrorRed)
                             }
@@ -1847,6 +2061,27 @@ fun LibraryScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("Restaurar Kyberos Manual", color = TextMain)
                     }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Módulos multimodales locales", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        "• Voz (TTS local): ACTIVO en cada respuesta del Chat (0 MB extra, offline).\n" +
+                            "• Voz neural (TTS-Engram): hoja de ruta con Kokoro-82M / Piper (sherpa-onnx).\n" +
+                            "• Imagen local: hoja de ruta con stable-diffusion.cpp (SD-Turbo Q4_0, ~1.8 GB RAM).",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
                 }
             }
         }

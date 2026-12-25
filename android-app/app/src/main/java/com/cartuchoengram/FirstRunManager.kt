@@ -2,6 +2,7 @@ package com.cartuchoengram
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.cartuchoengram.nativebridge.EngramNative
 
 class FirstRunManager(private val context: Context) {
     private val prefs: SharedPreferences by lazy {
@@ -40,5 +41,34 @@ class FirstRunManager(private val context: Context) {
     fun cartridgeEnabled(): Boolean = prefs.getBoolean("cartridge_enabled", true)
     fun saveCartridgeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("cartridge_enabled", enabled).apply()
+    }
+
+    fun loadEngineSettings(): EngineSettings {
+        val rawCtx = prefs.getInt("engine_n_ctx", 1024)
+        val safeCtx = if (rawCtx in EngramNative.SUPPORTED_CTX) rawCtx else 1024
+        val maxThreads = EngineSettings.maxThreads()
+        val rawThreads = prefs.getInt("engine_n_threads", EngineSettings.defaultThreads())
+        return EngineSettings(
+            nCtx = safeCtx,
+            temperature = prefs.getFloat("engine_temperature", 0.7f).coerceIn(0f, 1.5f),
+            maxTokens = prefs.getInt("engine_max_tokens", 256).coerceIn(64, 1024),
+            nThreads = rawThreads.coerceIn(1, maxThreads),
+            enableThinking = prefs.getBoolean("engine_enable_thinking", false),
+        )
+    }
+
+    fun saveEngineSettings(settings: EngineSettings) {
+        prefs.edit()
+            .putInt("engine_n_ctx", settings.nCtx)
+            .putFloat("engine_temperature", settings.temperature)
+            .putInt("engine_max_tokens", settings.maxTokens)
+            .putInt("engine_n_threads", settings.nThreads)
+            .putBoolean("engine_enable_thinking", settings.enableThinking)
+            .apply()
+    }
+
+    fun showTokenMonitor(): Boolean = prefs.getBoolean("show_token_monitor", true)
+    fun saveShowTokenMonitor(show: Boolean) {
+        prefs.edit().putBoolean("show_token_monitor", show).apply()
     }
 }

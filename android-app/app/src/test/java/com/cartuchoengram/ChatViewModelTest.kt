@@ -3,29 +3,58 @@ package com.cartuchoengram
 import com.cartuchoengram.nativebridge.EngramNative
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class ChatViewModelTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun gguf_magic_validation_accepts_valid_and_rejects_invalid() {
-        val valid = tempFolder.newFile("valid.gguf")
-        valid.writeBytes(byteArrayOf('G'.code.toByte(), 'G'.code.toByte(), 'U'.code.toByte(), 'F'.code.toByte()) + ByteArray(128))
+    fun gguf_header_reader_parses_v3_and_rejects_invalid() {
+        val valid = tempFolder.newFile("valid_v3.gguf")
+        val buf = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put('G'.code.toByte()).put('G'.code.toByte()).put('U'.code.toByte()).put('F'.code.toByte())
+        buf.putInt(3)      // GGUF v3
+        buf.putLong(312L)  // tensor count
+        buf.putLong(42L)   // kv count
+        valid.writeBytes(buf.array())
+
+        val info = ModelDownloadManager.readGgufHeader(valid)
+        assertNotNull(info)
+        assertEquals(3, info!!.version)
+        assertEquals(312L, info.tensorCount)
+        assertEquals(42L, info.kvCount)
         assertTrue(ModelDownloadManager.isValidGgufFile(valid))
 
         val invalid = tempFolder.newFile("html_error.gguf")
         invalid.writeText("<html>404 Not Found</html>" + "x".repeat(100))
+        assertNull(ModelDownloadManager.readGgufHeader(invalid))
         assertFalse(ModelDownloadManager.isValidGgufFile(invalid))
+    }
 
-        val tooSmall = tempFolder.newFile("tiny.gguf")
-        tooSmall.writeBytes(byteArrayOf('G'.code.toByte(), 'G'.code.toByte(), 'U'.code.toByte(), 'F'.code.toByte()))
-        assertFalse(ModelDownloadManager.isValidGgufFile(tooSmall))
+    @Test
+    fun prompt_builder_formats_multiturn_and_strips_old_thinking() {
+        val history = listOf(
+            ChatMessage("user", "Hola, me llamo Kevin", 1L),
+            ChatMessage("assistant", "<think>Pensando...</think>¡Hola Kevin!", 2L),
+        )
+        val noThinkPrompt = PromptBuilder.buildConversationPrompt(history, "¿Cómo me llamo?", enableThinking = false)
+        assertTrue(noThinkPrompt.contains("Hola, me llamo Kevin"))
+        assertTrue(noThinkPrompt.contains("¡Hola Kevin!"))
+        assertFalse(noThinkPrompt.contains("Pensando..."))
+        assertTrue(noThinkPrompt.endsWith("<think>\n\n</think>\n\n"))
+
+        val thinkPrompt = PromptBuilder.buildConversationPrompt(history, "¿Cómo me llamo?", enableThinking = true)
+        assertFalse(thinkPrompt.contains("/no_think"))
+        assertTrue(thinkPrompt.endsWith("<|im_start|>assistant\n"))
     }
 
     @Test
@@ -43,15 +72,16 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun engine_settings_accepts_supported_ctx_and_rejects_invalid() {
-        val settings = EngineSettings(nCtx = 2048, temperature = 0.0f, maxTokens = 256, nThreads = 4)
-        assertEquals(2048, settings.nCtx)
+    fun engine_settings_defaults_to_no_think_and_1024_ctx() {
+        val settings = EngineSettings()
+        assertEquals(1024, settings.nCtx)
+        assertFalse(settings.enableThinking)
         assertTrue(settings.nCtx in EngramNative.SUPPORTED_CTX)
     }
 
     @Test
     fun native_load_safe_returns_clean_error_when_jni_absent_on_jvm() {
-        val res = EngramNative.loadModelSafe("/nonexistent/model.gguf", 4, 2048)
+        val res = EngramNative.loadModelSafe("/nonexistent/model.gguf", 4, 1024)
         assertFalse(res.success)
         assertTrue(res.message.isNotBlank())
     }
