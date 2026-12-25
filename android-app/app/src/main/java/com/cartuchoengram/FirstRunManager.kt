@@ -54,6 +54,9 @@ class FirstRunManager(private val context: Context) {
             maxTokens = prefs.getInt("engine_max_tokens", 256).coerceIn(64, 1024),
             nThreads = rawThreads.coerceIn(1, maxThreads),
             enableThinking = prefs.getBoolean("engine_enable_thinking", false),
+            systemProfile = SystemEngramProfile.fromId(
+                prefs.getString("engine_system_profile", SystemEngramProfile.CONCISO.id)
+            ).id,
         )
     }
 
@@ -64,6 +67,7 @@ class FirstRunManager(private val context: Context) {
             .putInt("engine_max_tokens", settings.maxTokens)
             .putInt("engine_n_threads", settings.nThreads)
             .putBoolean("engine_enable_thinking", settings.enableThinking)
+            .putString("engine_system_profile", settings.systemProfile)
             .apply()
     }
 

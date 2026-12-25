@@ -43,6 +43,8 @@ fun SettingsScreen(
     val maxThreads = remember { EngineSettings.maxThreads() }
     var nThreads by remember(engineSettings.nThreads) { mutableStateOf(engineSettings.nThreads.coerceIn(1, maxThreads)) }
     var enableThinking by remember(engineSettings.enableThinking) { mutableStateOf(engineSettings.enableThinking) }
+    var systemProfile by remember(engineSettings.systemProfile) { mutableStateOf(engineSettings.systemProfile) }
+    val activeProfileObj = remember(systemProfile) { SystemEngramProfile.fromId(systemProfile) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -69,6 +71,49 @@ fun SettingsScreen(
                 )
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = TextMuted)
+                }
+            }
+
+            // System-Engram profile selector (replaces hardcoded system prompt)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("System-Engram (Rol del asistente)", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SystemEngramProfile.entries.forEach { profile ->
+                            val selected = systemProfile == profile.id
+                            FilterChip(
+                                selected = selected,
+                                onClick = { systemProfile = profile.id },
+                                label = { Text(profile.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Cyan.copy(alpha = 0.18f),
+                                    selectedLabelColor = Cyan,
+                                    containerColor = Obsidian,
+                                    labelColor = TextMuted,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = Border,
+                                    selectedBorderColor = Cyan,
+                                ),
+                            )
+                        }
+                    }
+                    Text(
+                        text = activeProfileObj.shortHint,
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                    )
                 }
             }
 
@@ -269,6 +314,7 @@ fun SettingsScreen(
                             maxTokens = maxTokens,
                             nThreads = nThreads,
                             enableThinking = enableThinking,
+                            systemProfile = systemProfile,
                         )
                     )
                     onClose()

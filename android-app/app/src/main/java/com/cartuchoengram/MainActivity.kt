@@ -1077,10 +1077,23 @@ fun ChatScreen(
         inputText = ""
         isGenerating = true
 
+        val activeCartForPrompt = if (cartridgeEnabled && telemetry.cartridgeLoaded) cartridgeName else null
         val formattedPrompt = if (compareOnOff) {
-            PromptBuilder.buildConversationPrompt(emptyList(), prompt, engineSettings.enableThinking)
+            PromptBuilder.buildConversationPrompt(
+                history = emptyList(),
+                latestUserPrompt = prompt,
+                enableThinking = engineSettings.enableThinking,
+                systemProfile = engineSettings.systemProfile,
+                activeCartridgeName = activeCartForPrompt,
+            )
         } else {
-            PromptBuilder.buildConversationPrompt(priorHistory, prompt, engineSettings.enableThinking)
+            PromptBuilder.buildConversationPrompt(
+                history = priorHistory,
+                latestUserPrompt = prompt,
+                enableThinking = engineSettings.enableThinking,
+                systemProfile = engineSettings.systemProfile,
+                activeCartridgeName = activeCartForPrompt,
+            )
         }
 
         scope.launch {
@@ -1173,18 +1186,18 @@ fun ChatScreen(
             .imePadding()
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        // Top header bar
+        // Minimalist top header bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(onClick = onOpenDrawer) {
+            IconButton(onClick = onOpenDrawer, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.Menu, contentDescription = "Historial", tint = TextMain)
             }
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 color = CardSurface,
                 border = BorderStroke(1.dp, if (modelInfo.loaded) Border else Amber.copy(alpha = 0.6f)),
                 modifier = Modifier
@@ -1192,47 +1205,52 @@ fun ChatScreen(
                     .clickable(onClick = onOpenModelSelector),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
                             .background(if (modelInfo.loaded) Emerald else Amber),
                     )
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (isLoadingModel) "Cargando modelo..." else modelName,
+                        text = if (isLoadingModel) "Cargando..." else modelName,
                         color = TextMain,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Cyan, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
                 }
             }
 
-            Switch(
-                checked = cartridgeEnabled,
-                onCheckedChange = onToggleCartridge,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Obsidian,
-                    checkedTrackColor = Cyan,
-                    uncheckedThumbColor = TextMuted,
-                    uncheckedTrackColor = Border,
-                ),
-            )
-
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Rounded.Tune, contentDescription = "Ajustes", tint = Cyan)
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.Tune, contentDescription = "Ajustes", tint = TextMuted)
             }
         }
 
-        // Reasoning mode bar ("No razonar" by default) + Telemetry pill
+        // Minimalist progressive-disclosure control strip (Cartridge + Mode + Reasoning)
         Spacer(Modifier.height(6.dp))
+        val activeProfile = remember(engineSettings.systemProfile) {
+            SystemEngramProfile.fromId(engineSettings.systemProfile)
+        }
+        val pillColor = when {
+            !telemetry.cartridgeLoaded || !cartridgeEnabled -> TextMuted
+            modelInfo.loaded && !telemetry.cartridgeCompatible -> Amber
+            else -> Cyan
+        }
+        val pillLabel = when {
+            !telemetry.cartridgeLoaded -> activeProfile.label
+            !cartridgeEnabled -> "$cartridgeName · OFF"
+            modelInfo.loaded && !telemetry.cartridgeCompatible -> "$cartridgeName · Incomp."
+            else -> "$cartridgeName · ON"
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1240,122 +1258,128 @@ fun ChatScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (cartridgeEnabled && telemetry.cartridgeLoaded) pillColor.copy(alpha = 0.12f) else CardSurface,
+                border = BorderStroke(1.dp, pillColor.copy(alpha = 0.4f)),
+                modifier = Modifier.clickable { monitorExpanded = !monitorExpanded },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = pillColor, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = pillLabel,
+                        color = pillColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        imageVector = if (monitorExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = pillColor.copy(alpha = 0.8f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+
             FilterChip(
                 selected = engineSettings.enableThinking,
                 onClick = { onToggleThinking(!engineSettings.enableThinking) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Psychology,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
                 label = {
                     Text(
-                        text = if (engineSettings.enableThinking) "Razonamiento: Activo" else "No razonar",
+                        text = if (engineSettings.enableThinking) "Pensar" else "No razonar",
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Cyan.copy(alpha = 0.16f),
+                    selectedContainerColor = Cyan.copy(alpha = 0.14f),
                     selectedLabelColor = Cyan,
-                    selectedLeadingIconColor = Cyan,
                     containerColor = CardSurface,
                     labelColor = TextMuted,
-                    iconColor = TextMuted,
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = engineSettings.enableThinking,
                     borderColor = Border,
-                    selectedBorderColor = Cyan,
+                    selectedBorderColor = Cyan.copy(alpha = 0.6f),
                 ),
+                shape = RoundedCornerShape(50),
             )
-            Text(
-                text = if (engineSettings.enableThinking) "Muestra <think> en vivo" else "Respuesta directa",
-                color = TextMuted,
-                fontSize = 11.sp,
-            )
-            if (telemetry.cartridgeLoaded && modelInfo.loaded) {
-                FilterChip(
-                    selected = false,
-                    enabled = !isGenerating && inputText.isNotBlank(),
-                    onClick = { sendPrompt(inputText, compareOnOff = true) },
-                    leadingIcon = {
-                        Icon(Icons.Rounded.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
-                    },
-                    label = { Text("Comparar ON/OFF", fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CardSurface,
-                        labelColor = Cyan,
-                        iconColor = Cyan,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = !isGenerating && inputText.isNotBlank(),
-                        selected = false,
-                        borderColor = Cyan.copy(alpha = 0.4f),
-                    ),
-                )
-            }
         }
 
-        if (showTokenMonitor) {
+        // Expandable technical panel (hidden by default for clean minimalist UI)
+        if (monitorExpanded) {
             Spacer(Modifier.height(6.dp))
-            val statusColor = when {
-                !telemetry.cartridgeLoaded -> TextMuted
-                !cartridgeEnabled -> TextMuted
-                modelInfo.loaded && !telemetry.cartridgeCompatible -> Amber
-                else -> Cyan
-            }
-            val statusLabel = when {
-                !telemetry.cartridgeLoaded -> "Sin cartucho cargado"
-                !cartridgeEnabled -> "$cartridgeName · OFF (${telemetry.cartridgeNumVectors} vecs)"
-                modelInfo.loaded && !telemetry.cartridgeCompatible ->
-                    "$cartridgeName · Incompatible (d=${telemetry.cartridgeHiddenSize} vs modelo d=${modelInfo.nEmbd})"
-                else ->
-                    "$cartridgeName · ON · ${telemetry.cartridgeNumVectors} vecs · hits ${telemetry.hits} · g_t=${String.format("%.2f", telemetry.lastGate)}"
-            }
-
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = CardSurface,
-                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { monitorExpanded = !monitorExpanded },
+                border = BorderStroke(1.dp, Border),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = statusColor, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = statusLabel,
-                            color = statusColor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = if (monitorExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = TextMuted,
-                            modifier = Modifier.size(16.dp),
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "System-Engram: ${activeProfile.label}",
+                                color = TextMain,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = if (telemetry.cartridgeLoaded) "$cartridgeName (${telemetry.cartridgeNumVectors} vecs)" else "Sin cartucho externo",
+                                color = TextMuted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Switch(
+                            checked = cartridgeEnabled,
+                            onCheckedChange = onToggleCartridge,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Obsidian,
+                                checkedTrackColor = Cyan,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = Border,
+                            ),
                         )
                     }
-                    if (monitorExpanded) {
-                        Spacer(Modifier.height(6.dp))
+
+                    if (telemetry.cartridgeLoaded && modelInfo.loaded) {
+                        OutlinedButton(
+                            onClick = { sendPrompt(inputText, compareOnOff = true) },
+                            enabled = !isGenerating && inputText.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth().height(36.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, Cyan.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.CompareArrows, contentDescription = null, tint = Cyan, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Comparar respuesta ON vs OFF", color = Cyan, fontSize = 12.sp)
+                        }
+                    }
+
+                    if (showTokenMonitor) {
                         HorizontalDivider(color = Border)
-                        Spacer(Modifier.height(6.dp))
                         val mappedKb = telemetry.mappedBytes / 1024
                         val cacheKb = telemetry.cacheBytes / 1024
                         Text(
-                            text = "Velocidad: ${String.format("%.1f", telemetry.tokensPerSec)} tok/s · " +
-                                "Ctx: ${telemetry.ctxUsed}/${if (telemetry.ctxMax > 0) telemetry.ctxMax else engineSettings.nCtx}\n" +
-                                "Flash hits: ${telemetry.hits} · misses: ${telemetry.misses} · sim: ${String.format("%.3f", telemetry.lastSim)} · " +
-                                "lookup: ${String.format("%.0f", telemetry.lookupUs)} µs · mmap: $mappedKb KB\n" +
-                                "Caché RAM LRU: ${String.format("%.1f", telemetry.cacheHitRatePct)}% hit · $cacheKb KB · evic: ${telemetry.cacheEvictions}",
+                            text = "${String.format("%.1f", telemetry.tokensPerSec)} tok/s · " +
+                                "ctx ${telemetry.ctxUsed}/${if (telemetry.ctxMax > 0) telemetry.ctxMax else engineSettings.nCtx} · " +
+                                "g_t=${String.format("%.2f", telemetry.lastGate)}\n" +
+                                "hits ${telemetry.hits} · sim ${String.format("%.3f", telemetry.lastSim)} · " +
+                                "lookup ${String.format("%.0f", telemetry.lookupUs)} µs · mmap $mappedKb KB\n" +
+                                "Flash LRU: ${String.format("%.1f", telemetry.cacheHitRatePct)}% hit · $cacheKb KB · evic ${telemetry.cacheEvictions}",
                             color = TextMuted,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
@@ -1398,24 +1422,33 @@ fun ChatScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Message list or empty state with quick prompt chips
+        // Minimalist empty state
         if (messages.isEmpty()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(Icons.Rounded.Memory, contentDescription = null, tint = Cyan, modifier = Modifier.size(40.dp))
-                Spacer(Modifier.height(10.dp))
-                Text("Cartucho IA · Inferencia 100% Local", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Cyan.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = Cyan, modifier = Modifier.size(28.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Cartucho IA", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 Text(
-                    "Prueba preguntas con el switch del cartucho ON y OFF para comparar.",
+                    "IA local offline · Rol: ${activeProfile.label}",
                     color = TextMuted,
                     fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 22.dp),
                 )
                 quickPrompts.forEach { sample ->
                     Surface(
@@ -1431,7 +1464,7 @@ fun ChatScreen(
                             text = sample,
                             color = if (modelInfo.loaded) TextMain else TextMuted,
                             fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                         )
                     }
                 }

@@ -76,7 +76,25 @@ class ChatViewModelTest {
         val settings = EngineSettings()
         assertEquals(1024, settings.nCtx)
         assertFalse(settings.enableThinking)
+        assertEquals(SystemEngramProfile.CONCISO.id, settings.systemProfile)
         assertTrue(settings.nCtx in EngramNative.SUPPORTED_CTX)
+    }
+
+    @Test
+    fun system_engram_profile_injects_role_and_cartridge_tag() {
+        val p = PromptBuilder.buildConversationPrompt(
+            history = emptyList(),
+            latestUserPrompt = "¿Cuál es el consumo nominal?",
+            enableThinking = false,
+            systemProfile = SystemEngramProfile.KYBEROS.id,
+            activeCartridgeName = "Kyberos Manual",
+        )
+        assertTrue(p.contains("memoria externa (.engram)"))
+        assertTrue(p.contains("Kyberos Manual"))
+        assertTrue(p.contains("Memoria Engram"))
+
+        val fallback = SystemEngramProfile.fromId("unknown_id")
+        assertEquals(SystemEngramProfile.CONCISO, fallback)
     }
 
     @Test

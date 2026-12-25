@@ -1,25 +1,32 @@
 package com.cartuchoengram
 
 object PromptBuilder {
-    private const val SYSTEM_PROMPT =
-        "Eres un asistente útil, claro y conciso. Responde en el mismo idioma del usuario."
-
     /**
-     * Formats recent conversation turns into a ChatML prompt so llama.cpp
-     * supports true multi-turn context across user and assistant messages.
+     * Formats recent conversation turns into a ChatML prompt using the active
+     * [SystemEngramProfile] (instead of a hardcoded static system prompt) and
+     * optionally tags the active `.engram` cartridge name.
      */
     fun buildConversationPrompt(
         history: List<ChatMessage>,
         latestUserPrompt: String,
         enableThinking: Boolean,
         maxTurns: Int = 6,
+        systemProfile: String = SystemEngramProfile.CONCISO.id,
+        activeCartridgeName: String? = null,
     ): String {
+        val profile = SystemEngramProfile.fromId(systemProfile)
+        val systemText = if (!activeCartridgeName.isNullOrBlank()) {
+            "${profile.instruction}\n[System-Engram activo: ${profile.label} | Cartucho: $activeCartridgeName]"
+        } else {
+            profile.instruction
+        }
+
         val cleanHistory = history
             .filter { it.text.isNotBlank() && (it.role == "user" || it.role == "assistant") }
             .takeLast(maxTurns * 2)
 
         val sb = StringBuilder()
-        sb.append("<|im_start|>system\n").append(SYSTEM_PROMPT).append("<|im_end|>\n")
+        sb.append("<|im_start|>system\n").append(systemText).append("<|im_end|>\n")
 
         for (msg in cleanHistory) {
             // Strip prior <think>...</think> blocks from assistant history to save mobile context
