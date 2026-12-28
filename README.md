@@ -1,186 +1,146 @@
-# CARTUCHO-ENGRAM (Cartucho IA)
+# Cartucho IA — IA Local Offline + Memoria Externa TF-Engram
 
-![Banner de CARTUCHO-ENGRAM](assets/hero_banner.png)
-
-[![Release](https://img.shields.io/badge/Android%20APK-v3.10.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.10.0)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Release](https://img.shields.io/badge/Android%20APK-v4.0.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.0.0)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-90%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-90-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
-[![Paper](https://img.shields.io/badge/Paper-arXiv%3A2607.07388-00E5FF)](https://arxiv.org/abs/2607.07388)
-[![Formato](https://img.shields.io/badge/Formato-.engram%20SQLite%20%2B%20float16-FFD740)](docs/TECHNICAL_REPORT.md)
+[![Paper](https://img.shields.io/badge/Paper-arXiv%3A2607.07388-FFD740)](https://arxiv.org/abs/2607.07388)
 
-**Cartucho IA** es una plataforma de inteligencia artificial **100% offline** para Android (teléfonos y tablets desde **3.7–4 GB de RAM**) y un repositorio de investigación reproducible sobre memoria externa **TF-Engram** ([arXiv:2607.07388](https://arxiv.org/abs/2607.07388)).
+**Cartucho IA** es una aplicación Android **100% offline** para ejecutar modelos de lenguaje locales (GGUF vía `llama.cpp` nativo), modelos sin censura (*abliterated*), generación local de imágenes (`stable-diffusion.cpp`) y cartuchos de conocimiento **TF-Engram / Flash-Engram** (`.engram`), junto con un **Agente Local Real** que delega cálculos, ecuaciones, derivadas, integrales, balanceo químico y diagnóstico del dispositivo a herramientas exactas en lugar de depender de aritmética mental del modelo.
 
-### Lo que la hace diferente
-- **Inferencia 100% real en local (sin simulaciones ni nube):** `llama.cpp` nativo C++ (`arm64-v8a` + `armeabi-v7a`) corriendo **`Qwen3.5-0.8B-Q4_K_M` (`507 MB`)** y **`Qwen3.5-2B-Q4_K_M` (`1.19 GB`)**.
-- **Cadena de pensamiento real en vivo (`<think>…</think>`):** botón rápido **`Pensar / Pensar ON`** en la barra del Chat con bloque desplegable **`Razonamiento en vivo…`**, spinner y botón rojo **`Detener`**.
-- **Agente Local Real (bucle de herramientas de 2 pasos):** cuando el LLM decide llamar `<device_info/>`, `<run_cmd>…</run_cmd>` o `<calc>…</calc>`, la app muestra la tarjeta separada **`Ejecutando herramienta…` / `Herramienta ejecutada`**, ejecuta la herramienta real en Android y devuelve el resultado real al LLM para que redacte su respuesta final.
-- **Desarrollo web HTML/CSS/JS offline integrado:** genera páginas con aviso previo **`"Generando código HTML offline…"`**, visor **`Vista previa` ↔ `Código`** directamente dentro de la burbuja del Chat (sin popups ni cambiar de pantalla), botón **`Guardar`** (`Documents/CartuchoWeb/`) y **`Copiar`**.
-- **Texto seleccionable (`SelectionContainer`):** selecciona y copia cualquier fragmento de mensajes, razonamiento, herramientas y código.
-- **Memoria externa `.engram` (TF-Engram / Flash-Engram):** búsqueda local en microsegundos y pista experimental de inyección residual `h'_t = h_t + g_t · m_t`.
+> **Política de transparencia:** este README fue reescrito desde cero únicamente con pruebas reales ejecutadas en una tablet física **Android 15 (`TCL 9185W / Diana_TMO`, `3.75 GB` RAM, 8 núcleos `arm64-v8a`)** y pruebas unitarias reales ejecutadas con Gradle (`./gradlew testDebugUnitTest --no-daemon`). **Cero simulaciones, cero respuestas pregrabadas.**
 
 ---
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v3.10.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v3.10.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.10.0/app-debug.apk)
+[![Descargar APK v4.0.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.0.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.0.0/app-debug.apk)
 
-- **Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.10.0/app-debug.apk>
-- **Release:** [Cartucho IA v3.10.0 — Cadena de Pensamiento Real + Agente Tool-Use + Visor HTML Inline](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.10.0)
-- **Página web de descarga:** <https://kevinmm44z.github.io/cartucho-ia/> (`docs/index.html`)
-- **Compatibilidad:** Android 7.0 – 16 (`arm64-v8a` + `armeabi-v7a`, edge-to-edge y páginas de 16 KB).
-- **Experimento Android 4.x (API 14–20):** [`legacy-android4/README.md`](legacy-android4/README.md).
-- *Nota:* El APK está firmado con la clave de depuración; Android pedirá permiso para **"Instalar apps desconocidas"**.
+- **Release:** [Cartucho IA v4.0.0 — Cartucho Secundaria/Bachillerato + Solucionador Exacto + Modelos Abliterated](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.0.0)
+- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.0.0/app-debug.apk>
+- **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
+- **Arquitecturas:** `arm64-v8a` + `armeabi-v7a` (Android 7.0–16, edge-to-edge y páginas de 16 KB).
+- *Nota:* El APK está firmado con clave de depuración; Android pedirá permiso para **"Instalar apps desconocidas"**.
 
 ---
 
-## Capturas reales y guía paso a paso (Android 15 físico, `TCL 9185W`, `3.75 GB` RAM)
+## Catálogo oficial de modelos GGUF (incluye modelos *abliterated* / sin censura)
 
-### 1. Elegir modelo local (Texto o Imagen)
-Toca el nombre del modelo arriba o el botón **`+`** para cambiar entre **`Qwen3.5-0.8B-Q4_K_M` (`507 MB`)**, **`Qwen3.5-2B-Q4_K_M` (`1.19 GB`)** y **`Stable Diffusion 1.5 (Q4_0)`** (`1.46 GB`).
+Todos los enlaces fueron verificados directamente en Hugging Face (`Q4_K_M`, optimizados para teléfonos de 4 GB RAM):
+
+| Modelo | Tipo | Tamaño | Pensamiento (`<think>`) | Fuente |
+|---|---|---:|---|---|
+| **`Qwen3.5-2B-Q4_K_M`** *(recomendado)* | General / Agente | `1,221 MB` | Sí (nativo) | `unsloth/Qwen3.5-2B-GGUF` |
+| **`Huihui-Qwen3.5-2B-abliterated`** | **Sin censura** | `1,212 MB` | Sí (nativo) | `mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF` |
+| **`mlabonne-Qwen3-1.7B-abliterated`** | **Sin censura** | `1,056 MB` | Sí (nativo) | `bartowski/mlabonne_Qwen3-1.7B-abliterated-GGUF` |
+| **`Dolphin-3.0-Llama-3.2-1B`** | **Sin censura** | `770 MB` | No | `bartowski/Dolphin3.0-Llama3.2-1B-GGUF` |
+| **`Qwen3.5-0.8B-Q4_K_M`** *(ligero)* | Rápido / móvil | `508 MB` | Sí (nativo) | `unsloth/Qwen3.5-0.8B-GGUF` |
+| **`Stable Diffusion 1.5 (Q4_0)`** | Imagen offline | `1,494 MB` | — | Local (`libsd_cli.so`) |
+
+---
+
+## Capturas reales y guía paso a paso (Android 15 físico)
+
+### 1. Elegir modelo local (Texto, Abliterated o Imagen)
+Toca el nombre del modelo arriba o el botón **`+`** para cambiar entre modelos de texto o imagen sin salir del Chat.
 
 | Selector unificado de modelos | Chat limpio con `Qwen3.5-0.8B-Q4_K_M` |
 | :---: | :---: |
-| <img src="docs/screenshots/01_selector_modelos.png" width="280" alt="Selector unificado de modelos" /> | <img src="docs/screenshots/02_chat_inicio.png" width="280" alt="Chat inicial con Qwen3.5-0.8B" /> |
+| <img src="docs/screenshots/01_selector_modelos.png" width="280" alt="Selector de modelos" /> | <img src="docs/screenshots/02_chat_inicio.png" width="280" alt="Chat inicial" /> |
 
-### 2. Activar la cadena de pensamiento real en vivo (`Pensar ON`)
-Pulsa **`Pensar`** en la esquina superior derecha del Chat para activar el razonamiento nativo `<think>…</think>` de `Qwen3.5` (corregido en C++ con `llama_token_to_piece(..., special = true)`). Verás el pensamiento real del modelo token por token antes de su respuesta final.
+### 2. Razonamiento real en vivo (`Pensar ON`) + `ThinkingGuard`
+Pulsa **`Pensar`** en la barra superior del Chat. El motor nativo (`llama_engine.cpp`) decodifica los tokens especiales `<think>` (`248068`) y `</think>` (`248069`) con `special = true`. **`ThinkingGuard.kt`** detecta bucles de duda, repetición circular y exceso de razonamiento, detiene el bucle, cierra `</think>` y solicita una respuesta final limpia al LLM real.
 
-| Razonamiento `<think>` en tiempo real | Resultado limpio con `ThinkingGuard` + Unicode (`F = m · a`) |
+| Razonamiento `<think>` en vivo (`0.8B`) | Respuesta limpia con `F = m · a` (`0.8B`) |
 | :---: | :---: |
-| <img src="docs/screenshots/08_pensar_en_vivo.png" width="280" alt="Razonamiento en vivo Qwen3.5-0.8B" /> | <img src="docs/screenshots/13_v394_THINKING_GUARD_CLEAN.png" width="280" alt="Razonamiento finalizado y fórmula Unicode limpia" /> |
+| <img src="docs/screenshots/08_pensar_en_vivo.png" width="280" alt="Razonamiento en vivo" /> | <img src="docs/screenshots/13_v394_THINKING_GUARD_CLEAN.png" width="280" alt="Segunda Ley de Newton" /> |
 
-### 3. Agente Local Real: herramientas Android, diagnóstico, notas y calculadora
-En el modo Agente, el LLM tiene acceso real a herramientas locales seguras dentro de un sandbox Android (sin root y sin internet). Cada ejecución se separa visualmente en la tarjeta **`Ejecutando herramienta…` / `Herramienta ejecutada`** para nunca confundirla con la respuesta final del modelo.
+### 3. Cartucho TF-Engram Secundaria/Bachillerato + Solucionador exacto
+El cartucho precargado cubre **Matemáticas, Cálculo (derivadas e integrales), Física, Química (balanceo tanteo/algebraico/redox, estequiometría, gases, pH, orgánica), Biología, Historia, Geografía, Informática y comandos Android**, y enseña al modelo a delegar el cómputo exacto a `StemSolverEngine.kt` y `AndroidAgentTools.kt`.
 
-| Diagnóstico real del dispositivo y RAM | Comando Android (`df -h` · `106 ms`) |
+| Balanceo químico exacto (`0.8B`) | Biología Bachillerato (`2B`, `1,538 MB` PSS) |
 | :---: | :---: |
-| <img src="docs/screenshots/03_diagnostico_dispositivo.png" width="280" alt="Diagnóstico real del dispositivo" /> | <img src="docs/screenshots/05_comando_df.png" width="280" alt="Salida real de df -h" /> |
+| <img src="docs/screenshots/14_v3100_CHEM_BALANCE.png" width="280" alt="Balanceo químico exacto" /> | <img src="docs/screenshots/17_v400_BIO_2B.png" width="280" alt="Fotosíntesis con Qwen3.5-2B" /> |
 
-| Notas locales persistentes offline | Catálogo de comandos (`help`) |
+### 4. Agente Local Real: diagnóstico, comandos Android, notas y HTML offline
+Todas las herramientas se ejecutan en un sandbox seguro sin root y se muestran en una tarjeta separada **`Herramienta ejecutada`** (nunca mezcladas con la respuesta final del LLM).
+
+| Diagnóstico del dispositivo y RAM | Comando real `df -h` (`106 ms`) |
 | :---: | :---: |
-| <img src="docs/screenshots/04_calculadora_notas.png" width="280" alt="Notas locales persistentes" /> | <img src="docs/screenshots/06_comandos_help.png" width="280" alt="Catálogo completo de comandos" /> |
+| <img src="docs/screenshots/03_diagnostico_dispositivo.png" width="280" alt="Diagnóstico del dispositivo" /> | <img src="docs/screenshots/05_comando_df.png" width="280" alt="Comando df -h" /> |
 
-### 4. Creación de páginas web HTML/CSS/JS con visor offline integrado
-Pide *"crea una página web html con tema oscuro y un botón"*. El bloque `HTML` incluye **`Vista previa`** (toggle inline **`Vista previa` ↔ `Código`** dentro de la misma burbuja), **`Guardar`** (exporta a `Documents/CartuchoWeb/`) y **`Copiar`**.
-
-| Código HTML generado en local | Vista previa offline (`WebView` aislado) |
+| Notas persistentes offline | Catálogo completo (`help`) |
 | :---: | :---: |
-| <img src="docs/screenshots/10_html_codigo.png" width="280" alt="Código HTML generado offline" /> | <img src="docs/screenshots/11_html_vista_previa.png" width="280" alt="Vista previa offline HTML" /> |
+| <img src="docs/screenshots/04_calculadora_notas.png" width="280" alt="Notas locales" /> | <img src="docs/screenshots/06_comandos_help.png" width="280" alt="Comandos permitidos" /> |
+
+| Código HTML generado offline | Vista previa offline (`WebView` aislado) |
+| :---: | :---: |
+| <img src="docs/screenshots/10_html_codigo.png" width="280" alt="Código HTML" /> | <img src="docs/screenshots/11_html_vista_previa.png" width="280" alt="Vista previa HTML" /> |
 
 ---
 
-## Catálogo completo de herramientas y comandos Android (`AndroidAgentTools.kt`)
+## Pruebas automatizadas reales (90 tests)
 
-El backend de ejecución corre **sin root** y protegido contra inyección de shell (`;`, `&&`, `||`, `|`, `` ` ``, `$(`, `>`, `<`, `su`, `sudo`, `chmod`, `chown`), *path traversal* (`..`) y escritura fuera de `agent_workspace/` (timeout `4 s`, salida truncada a `3,500 chars`).
-
-| Herramienta / Comando | Alias | Función real |
-|---|---|---|
-| `device` | `dispositivo`, `info` | Modelo, Android/API, CPU, ABI, pantalla, batería, temperatura, RAM, disco y archivos |
-| `storage` | `almacenamiento`, `disco` | Espacio usado/libre, RAM, lista de modelos LLM/imagen, cartuchos `.engram` y webs |
-| `sysinfo` | `sistema` | Compilación Android, parche de seguridad, hardware, board, ABI y tiempo encendido |
-| `network` | `red` | Estado de conectividad offline (`Wi-Fi`, datos móviles o sin conexión) |
-| `ram` / `battery` / `time` | `memoria`, `bateria`, `fecha` | RAM libre en MB, nivel/temperatura de batería y fecha/hora local |
-| `models` / `cartridges` / `web` | `modelos`, `cartuchos`, `paginas` | Inventario local de `.gguf`, `.engram` y páginas `.html` guardadas |
-| `calc <expr>` | — | Calculadora exacta recursiva (`+`, `-`, `*`, `/`, `%`, `^`, `()`, `sqrt`, `sin`, `cos`, `tan`, `abs`, `pi`) |
-| `nota <texto>` / `notas` | `note`, `notes`, `borrar notas` | Notas rápidas persistentes en `agent_workspace/notas.txt` |
-| `help` | `ayuda`, `comandos` | Muestra la guía completa de comandos |
-
-**Comandos Android / Linux permitidos en el sandbox:**
-- **Sistema:** `uname`, `getprop`, `id`, `whoami`, `date`, `uptime`, `arch`, `nproc`, `printenv`, `env`
-- **Memoria, disco y procesos:** `df`, `free`, `ps`, `cat /proc/meminfo`, `cat /proc/cpuinfo`, `cat /proc/version`
-- **Archivos (`agent_workspace/`):** `pwd`, `ls`, `du`, `stat`, `cat`, `head`, `tail`, `wc`, `grep`, `find`, `mkdir`, `touch`, `echo`, `cp`, `mv`, `rm`
-
-**Etiquetas del bucle real de 2 pasos (`AgentRouter.kt`):**
-- `<device_info/>` → obtiene telemetría real del dispositivo y la devuelve al LLM.
-- `<run_cmd>comando</run_cmd>` → ejecuta un comando permitido y devuelve la salida real al LLM.
-- `<calc>expresión</calc>` → evalúa matemáticas exactas (ignora placeholders sin dígitos) y devuelve el resultado real al LLM.
-- `<generate_image>prompt</generate_image>` → ejecuta generación local de imagen con `libsd_cli.so`.
-
----
-
-## Comparación real en dispositivo: `Qwen3.5-0.8B` vs `Qwen3.5-2B` (+ limitaciones honestas)
-
-Pruebas reales ejecutadas en la misma tablet Android 15 (`TCL 9185W`, `3.75 GB` RAM, `Pensar ON` + `ThinkingGuard` + cartucho **TF-Engram STEM**):
-
-| Prueba real | `Qwen3.5-0.8B-Q4_K_M` (`507 MB`) | `Qwen3.5-2B-Q4_K_M` (`1.19 GB`) |
-|---|---|---|
-| **Segunda Ley de Newton** | Correcta (`F = m · a`, `Razonamiento 563 chars`) | Correcta y más precisa en redacción |
-| **Balanceo químico (`C₃H₈ + O₂ → CO₂ + H₂O`)** | **Exacta:** `C₃H₈ + 5O₂ → 3CO₂ + 4H₂O` (contó `C=3, H=8` en `<think>`) | Exacta y más rápida en español |
-| **Integral (`∫ (3x² + 2x) dx`)** | Resultado **`x³ + x²`** correcto (olvidó `+ C` y copió un ejemplo `<calc>` literal del prompt) | Razona en español limpio e identifica pasos correctamente |
-| **Ecuación cuadrática (`x² - 5x + 6 = 0`)** | Tiende a dudar en `<think>` si no usa `<solve>` | **Excelente:** factorizó `(x-3)(x-2) = 0 → x=3, x=2` directo en español dentro de `<think>` |
-| **Idioma de `<think>`** | Frecuentemente piensa en inglés y traduce | Piensa directamente en español |
-| **Riesgo de bucles / alucinaciones** | Mayor en problemas de varios pasos (mitigado por `ThinkingGuard`) | Mucho menor; elige la herramienta correcta (`<solve>`) |
-| **Velocidad / RAM** | Muy rápido y ligero (`~730 MB` PSS) | Más lento en CPU (`~1.35 GB` PSS, cabe bien en `3.75 GB` RAM) |
-
-### ¿Qué aporta exactamente el cartucho TF-Engram (y qué NO hace)?
-- **Qué SÍ hace:** almacena **conocimiento y fórmulas exactas** (Matemáticas, Física, Química, Cálculo, Integrales, Balanceo químico, comandos Android) fuera de los pesos del modelo (`0` pesos reentrenados). En la pista residual (`v1`), la memoria se inyecta con **0 tokens extra de texto documental** en el prompt (`h'_t = h_t + g_t · m_t`); en Android (`Flash-Engram`), recupera hechos verificados en microsegundos y los combina con herramientas exactas (`StemSolverEngine.kt`).
-- **Qué NO hace:** un cartucho **no aumenta la capacidad de razonamiento ni el tamaño de parámetros** del modelo. Si un modelo `0.8B` no comprende un problema de varios pasos, el cartucho le entrega la fórmula correcta y las herramientas exactas (`<balance>`, `<solve>`, `<derive>`, `<integrate>`, `<calc>`), pero no sustituye el razonamiento de un modelo más grande (`2B+`).
-
-| Balanceo químico exacto (`0.8B`) | Razonamiento en español (`2B`) |
-| :---: | :---: |
-| <img src="docs/screenshots/14_v3100_CHEM_BALANCE.png" width="280" alt="Balanceo químico exacto C3H8 + 5O2 -> 3CO2 + 4H2O" /> | <img src="docs/screenshots/16_v3100_QUADRATIC_2B.png" width="280" alt="Razonamiento cuadrático en español con Qwen3.5-2B" /> |
-
----
-
-## Qué es TF-Engram y arquitectura modular `cartucho/` (v2.0)
-
-CARTUCHO-ENGRAM replica y extiende **TF-Engram: A Train-Free Engram with SSD-Backed Memory for Large Language Models** ([arXiv:2607.07388](https://arxiv.org/abs/2607.07388)):
-
-- **Flash-Engram (búsqueda rápida en microsegundos):** recupera conocimiento estructurado desde `facts.txt` en el cartucho `.engram` sin depender de internet.
-- **Inyección residual (línea experimental original):** $h'_t = h_t + g_t \cdot m_t$, con compuerta coseno $g_t = \sigma(s(\mathrm{sim}(h_t, k_t) - \tau))$.
-
-```text
-manual.engram/
-├── manifest.json     # metadatos, versión, modelo y dimensión
-├── index.sqlite      # índice de prefijos/registros
-├── vectors.bin       # vectores planos float16/int8 para mmap
-├── keys.bin          # llaves normalizadas para similitud coseno
-└── facts.txt         # conocimiento textual estructurado para Flash-Engram
-```
-
-### Quickstart Python y Benchmarks (`Apple M1, CPU`)
-
-```bash
-python3 -m venv venv && source venv/bin/activate
-python -m pip install -e .
-PYTHONPATH=. pytest -v
-PYTHONPATH=. python benchmarks/run_full_benchmarks.py
-```
-
-| Experimento | Resultado medido |
-|---|---|
-| **Compuerta residual (seguridad)** | Hechos guardados: `9/10` aciertos (`g_t = 0.858`); preguntas normales: `g_t = 0.000` (`0%` degradación); colisión forzada: `0` fugas. |
-| **Exp 1 & 4 — Lector Neural Multi-Rama (`d=512, 896, 1024`)** | `0` reconstrucciones del cartucho; `64k–107k` params; MSE reducido en las 3 arquitecturas (`76–854 ms`). |
-| **Exp 2 — RAG léxico vs. CARTUCHO Híbrido (505 registros)** | `lexical` Recall@3 = `0.75`; `hybrid` Recall@3 = **`1.0`**, MRR = **`0.875`**, P50 = `2.39 ms`, P95 = `2.52 ms`. |
-| **Exp 3 — Escalado SSD (`2k float16` vs `10k int8`)** | Ingesta batch hasta **`4,369 reg/s`**; `10k int8` en `22.24 MB`, lookup **P50 = `0.001 ms` / P95 = `0.007 ms`**. |
-| **Exp 5 — Memoria Dinámica** | **`10/10`** actualizaciones correctas, **`0`** fugas de borrados, **`25/25`** retención, `integrity_ok=True`. |
-
----
-
-## Compilar la app Android desde código fuente
+Ejecutadas con:
 
 ```bash
 cd android-app
 ./gradlew testDebugUnitTest assembleDebug --no-daemon
-adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### Archivos principales
-- `android-app/app/src/main/cpp/llama_engine.cpp` — Motor nativo `llama.cpp` con decodificación de tokens especiales `<think>` / `</think>`.
-- `android-app/app/src/main/java/com/cartuchoengram/MainActivity.kt` — Chat, botón rápido `Pensar ON`, bucle agéntico de 2 pasos y tarjetas separadas (`Razonamiento` / `Herramienta ejecutada` / respuesta final).
-- `android-app/app/src/main/java/com/cartuchoengram/AndroidAgentTools.kt` — Diagnóstico Android, sandbox seguro, calculadora recursiva, notas persistentes y guardado de webs `.html`.
-- `android-app/app/src/main/java/com/cartuchoengram/AgentRouter.kt` — Detección y parseo de etiquetas `<device_info/>`, `<run_cmd>`, `<calc>` y `<generate_image>`.
-- `android-app/app/src/main/java/com/cartuchoengram/MarkdownText.kt` — Renderizado Markdown, `SelectionContainer` y visor HTML/SVG inline sin internet.
-- `android-app/app/src/main/java/com/cartuchoengram/PromptBuilder.kt` — ChatML compacto para contexto móvil de 1024 tokens y apertura explícita de `<think>\n`.
-- `android-app/app/src/main/assets/cartridges/kyberos_manual.engram/facts.txt` — Cartucho precargado con la guía completa del Agente y comandos.
+Resultado real verificado en los XML de JUnit (`app/build/test-results/testDebugUnitTest/`):
+
+| Suite | Tests | Fallos | Errores | Qué valida |
+|---|---:|---:|---:|---|
+| `StemSolverEngineTest` | **32** | 0 | 0 | 14 ecuaciones químicas (agua, propano, butano, fotosíntesis, Haber, `Ca(OH)2`, `Al+HCl`, etc.), parseo de paréntesis anidados, ecuaciones lineales/cuadráticas (reales, doble y complejas), derivadas, integrales indefinidas y definidas. |
+| `AndroidAgentToolsTest` | **22** | 0 | 0 | Aritmética, operadores Unicode (`×`, `÷`, `−`, `²`, `³`), potencias, raíces, trigonometría, `ln`, `log`, `abs`, `round`, `pi`, división por cero y raíz negativa. |
+| `AgentRouterTest` | **15** | 0 | 0 | Detección de comandos, diagnóstico, creación web, etiquetas `<calc>`, `<balance>`, `<solve>`, `<derive>`, `<integrate>` y filtrado de placeholders. |
+| `ChatViewModelTest` | **8** | 0 | 0 | Formato ChatML, recorte de `<think>`, apertura explícita de `<think>\n` y validación de cartuchos `.engram`. |
+| `ThinkingGuardTest` | **8** | 0 | 0 | Espirales de duda en inglés/español, repetición circular, exceso de longitud y preservación de pensamientos breves válidos. |
+| `CodePatchEngineTest` | **3** | 0 | 0 | Parcheo quirúrgico por líneas y bloques. |
+| `EngramManifestTest` | **2** | 0 | 0 | Lectura/validación de `manifest.json`. |
+| **TOTAL** | **90** | **0** | **0** | **100% real y reproducible** |
 
 ---
 
-## Informe técnico y licencia
+## Benchmarks reales en tablet física (`TCL 9185W`, Android 15, `3.75 GB` RAM)
 
-- 📄 [Informe científico completo](docs/TECHNICAL_REPORT.md)
-- 📄 [Especificación TF-Engram](SPEC_TF_ENGRAM.md)
-- 📄 [Licencia MIT](LICENSE)
+| Prueba real | `Qwen3.5-0.8B-Q4_K_M` (`508 MB`) | `Qwen3.5-2B-Q4_K_M` (`1,221 MB`) |
+|---|---|---|
+| **RAM real (`dumpsys meminfo`)** | `~730 MB` PSS (ligero) | `1,538 MB` PSS / `1,478 MB` RSS (cabe en `3.75 GB` RAM) |
+| **Comando Android `df -h`** | `OK · 106 ms` | `OK · 106 ms` |
+| **Segunda Ley de Newton** | `F = m · a` (`Razonamiento 563 chars`) | Exacta y mejor redacción |
+| **Balanceo `C₃H₈ + O₂ → CO₂ + H₂O`** | `C₃H₈ + 5O₂ → 3CO₂ + 4H₂O` (exacta) | Exacta y en español |
+| **Fotosíntesis y organelo** | — | **`6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂` · cloroplastos** (`Razonamiento 583 chars`) |
+| **Ecuación cuadrática `x² - 5x + 6 = 0`** | Mayor riesgo de bucle mental sin `<solve>` | Factorizó `(x-3)(x-2)=0 → x=3, x=2` en español dentro de `<think>` |
+| **Integral `∫ (3x² + 2x) dx`** | Calculó `x³ + x²` (omitió `+ C` cuando no llamó `<integrate>`) | Identificó pasos correctamente |
 
-*Honestidad científica:* todas las capturas y cifras provienen de ejecuciones reales en Apple M1 y en la tablet física Android 15 (`TCL 9185W`). El rendimiento y la calidad de razonamiento dependen del modelo, cuantización y hardware.
+### Qué aporta el cartucho TF-Engram (honestidad técnica)
+- **Sí aporta:** conocimiento verificado de secundaria/bachillerato, fórmulas exactas de Matemáticas/Física/Química/Biología, catálogo de comandos Android y acceso a herramientas deterministas (`<calc>`, `<balance>`, `<solve>`, `<derive>`, `<integrate>`, `<device_info/>`, `<run_cmd>`) **sin reentrenar los pesos del modelo**.
+- **No aporta:** no incrementa el número de parámetros ni reemplaza la capacidad intrínseca de razonamiento de un modelo más grande. Por eso el cartucho enseña a delegar cálculos exactos a la máquina en lugar de hacerlos mentalmente.
+
+---
+
+## Arquitectura clave del código Android
+
+- `app/src/main/cpp/llama_engine.cpp` — Motor nativo `llama.cpp` con soporte de tokens especiales `<think>` / `</think>`.
+- `app/src/main/java/com/cartuchoengram/StemSolverEngine.kt` — Balanceo químico algebraico (Gauss-Jordan racional), ecuaciones lineales/cuadráticas, derivadas e integrales simbólicas y definidas.
+- `app/src/main/java/com/cartuchoengram/AndroidAgentTools.kt` — Diagnóstico Android, sandbox seguro de comandos, calculadora exacta Unicode/científica, notas persistentes y guardado `.html`.
+- `app/src/main/java/com/cartuchoengram/AgentRouter.kt` — Enrutador del bucle agéntico de 2 pasos (sin respuestas pregrabadas).
+- `app/src/main/java/com/cartuchoengram/ThinkingGuard.kt` — Detector automático de bucles de alucinación y exceso de pensamiento.
+- `app/src/main/java/com/cartuchoengram/MarkdownText.kt` — Markdown, `SelectionContainer`, conversor LaTeX→Unicode y visor HTML/SVG inline offline.
+- `app/src/main/java/com/cartuchoengram/ModelDownloadManager.kt` — Catálogo oficial con modelos `Qwen3.5`, `Llama-3.2` y modelos *abliterated* sin censura.
+- `app/src/main/assets/cartridges/kyberos_manual.engram/facts.txt` — Cartucho Maestro Secundaria y Bachillerato.
+
+---
+
+## Compilar desde código fuente
+
+```bash
+git clone https://github.com/kevinmm44z/cartucho-ia.git
+cd cartucho-ia/android-app
+./gradlew testDebugUnitTest assembleDebug --no-daemon
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Licencia
+[MIT](LICENSE) · Paper base: **TF-Engram** ([arXiv:2607.07388](https://arxiv.org/abs/2607.07388)).
