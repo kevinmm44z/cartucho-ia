@@ -85,18 +85,31 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 ---
 
-## Cambios técnicos reales implementados en `v4.7.0`
+## Arquitectura modular (`Intelligence` · `Memory` · `Storage`)
 
-1. **Buscador de modelos GGUF en Hugging Face (`HuggingFaceSearchDialog.kt`, `ModelDownloadManager.kt`):** integrado al botón **`+`** y a la biblioteca de modelos (estilo PocketPal AI). Busca repos reales (`huggingface.co/api/models`), lista archivos `.gguf` con tamaño exacto en MB (destacando `Q4_K_M`/`Q4_K_S`), descarga con barra de progreso, verifica la cabecera `GGUF` e importa automáticamente.
-2. **Niveles de razonamiento y etiquetas claras (`ModelsSelectorSheet.kt`, `MainActivity.kt`):** cada modelo muestra si es **Normal**, **Sin censura** (`Heretic`, `Dolphin 3.0`) o **Rápido**, y su nivel de **Razonamiento (`Alto / Medio / Básico`)**.
-3. **Pantalla inicial con modelos seleccionados + aviso Imágenes Beta (`MainActivity.kt`):** al abrir la app por primera vez puedes elegir directamente entre `Qwen3.5-2B` (más razonamiento), `Qwen3.5-2B-Heretic` (sin censura), `Qwen3.5-0.8B` (rápido) o `Dolphin-3.0`, con una nota clara indicando que **Cartucho IA también genera imágenes (Beta)** descargables después del LLM.
-4. **Respuestas completas sin recortes (`EngineSettings.kt`, `MainActivity.kt`):** `maxTokens = 512` por defecto y `temperature = 0.1f` en el seguimiento tras herramientas para respuestas exactas y sin cortes.
-2. **Respuesta garantizada después de herramientas (`MainActivity.kt`):** si tras ejecutar `<calc>` u otra herramienta el LLM devuelve vacío o repite la etiqueta, la app añade el resultado real exacto para no dejar nunca solo la tarjeta `Herramienta ejecutada`.
-3. **Compactación automática de contexto (`PromptBuilder.kt`):** elimina `<think>` y `<tool_trace>` viejos y aplica ventana deslizante (`maxHistoryChars = 900`) para soportar **20+ preguntas seguidas en la misma conversación** sin reiniciar ni desbordar `ctx=1024`.
-4. **Eliminación de fugas `/no_think`:** el motor ya cierra `<think>\n\n</think>\n\n` internamente sin contaminar el mensaje del usuario ni las etiquetas `<calc>`.
-5. **Soporte natural dentro de `evalMath()` (`AndroidAgentTools.kt`):** normaliza porcentajes (`15% de 240`), raíces (`raiz cuadrada de 169`), operadores Unicode (`×`, `÷`, `−`, `²`, `³`) y funciones científicas (`ln`, `log`, `sqrt`, `sin`, `cos`, `tan`, `abs`, `round`, `pi`).
-6. **Cadena de pensamiento real (`llama_engine.cpp`) + `ThinkingGuard.kt`:** `llama_token_to_piece(..., special = true)` expone `<think>`/`</think>` en vivo; `ThinkingGuard` detiene bucles de duda/alucinación y exceso de longitud.
-7. **Visor HTML/SVG inline + `SelectionContainer` + LaTeX→Unicode (`MarkdownText.kt`):** vista previa offline dentro de la misma burbuja, texto seleccionable y limpieza de símbolos `$$`, `\div`, `\times`, `\,`.
+```mermaid
+flowchart LR
+    U["Usuario (Android 7–16 · 100% Offline)"] --> I["Intelligence Engine\nllama.cpp (Qwen3.5 / Heretic / Dolphin)"]
+    I <--> A["Agente Local Puro\n<calc> · <balance> · <solve> · <device_info/> · <run_cmd>"]
+    I <--> M["Memory Engine (.engram)\nFlash-Engram + TF-Engram residual"]
+    M <--> S["Storage Engine\nRAM (LRU Cache) ↔ Flash/SSD (mmap)"]
+    I -.-> SD["Imágenes Offline (Beta)\nstable-diffusion.cpp (sd-cli)"]
+```
+
+---
+
+## Cambios técnicos reales implementados (`v4.5 – v4.8.1`)
+
+1. **Tutorial guiado de 3 pasos + descarga real (`TermsScreen.kt`, `ImageBetaSetupScreen.kt`, `MainActivity.kt`):** bienvenida STEM actualizada, selector inicial (**Normal / Sin censura / Razona**), tarjeta dedicada de descarga con barra de progreso en vivo, detección automática de LLM, pantalla dedicada **Imágenes Beta**, botón **`Omitir` siempre visible arriba a la derecha** y botón cálido **`Comenzar`**.
+2. **Buscador de modelos GGUF en Hugging Face (`HuggingFaceSearchDialog.kt`, `HuggingFaceLogo.kt`, `ModelDownloadManager.kt`):** integrado al botón **`+`** y a la biblioteca de modelos (estilo PocketPal AI). Busca repos reales (`huggingface.co/api/models`), lista archivos `.gguf` con tamaño exacto en MB (destacando `Q4_K_M`/`Q4_K_S`), descarga con barra de progreso, verifica cabecera `GGUF` e importa automáticamente.
+3. **Niveles de razonamiento y etiquetas claras (`ModelsSelectorSheet.kt`, `MainActivity.kt`):** cada modelo muestra si es **Normal**, **Sin censura** (`Heretic`, `Dolphin 3.0`) o **Rápido**, y su nivel de **Razonamiento (`Alto / Medio / Básico`)**.
+4. **Respuestas completas sin recortes (`EngineSettings.kt`, `MainActivity.kt`, `FirstRunManager.kt`):** `maxTokens = 512` por defecto y `temperature = 0.1f` en el seguimiento tras herramientas para respuestas exactas y sin cortes.
+5. **Respuesta garantizada después de herramientas (`MainActivity.kt`):** si tras ejecutar `<calc>` u otra herramienta el LLM devuelve vacío o repite la etiqueta, la app añade el resultado real exacto para no dejar nunca solo la tarjeta `Herramienta ejecutada`.
+6. **Compactación automática de contexto (`PromptBuilder.kt`):** elimina `<think>` y `<tool_trace>` viejos y aplica ventana deslizante (`maxHistoryChars = 900`) para soportar **20+ preguntas seguidas en la misma conversación** sin reiniciar ni desbordar `ctx=1024`.
+7. **Eliminación de fugas `/no_think`:** el motor ya cierra `<think>\n\n</think>\n\n` internamente sin contaminar el mensaje del usuario ni las etiquetas `<calc>`.
+8. **Soporte natural dentro de `evalMath()` (`AndroidAgentTools.kt`):** normaliza porcentajes (`15% de 240`), raíces (`raiz cuadrada de 169`), operadores Unicode (`×`, `÷`, `−`, `²`, `³`) y funciones científicas (`ln`, `log`, `sqrt`, `sin`, `cos`, `tan`, `abs`, `round`, `pi`).
+9. **Cadena de pensamiento real (`llama_engine.cpp`) + `ThinkingGuard.kt`:** `llama_token_to_piece(..., special = true)` expone `<think>`/`</think>` en vivo; `ThinkingGuard` detiene bucles de duda/alucinación y exceso de longitud.
+10. **Visor HTML/SVG inline + `SelectionContainer` + LaTeX→Unicode (`MarkdownText.kt`):** vista previa offline dentro de la misma burbuja, texto seleccionable y limpieza de símbolos `$$`, `\div`, `\times`, `\,`.
 
 ---
 
@@ -124,6 +137,34 @@ git clone https://github.com/kevinmm44z/cartucho-ia.git
 cd cartucho-ia/android-app
 ./gradlew testDebugUnitTest assembleDebug --no-daemon
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Créditos, papers y proyectos open-source
+
+**Cartucho IA** nace apoyándose y dando crédito explícito a investigaciones y proyectos abiertos de la comunidad:
+
+| Trabajo / Proyecto | Enlace | Aporte aprovechado / referencia |
+|---|---|---|
+| **TF-Engram** *(paper base)* | [arXiv:2607.07388](https://arxiv.org/abs/2607.07388) | Memoria semántica externa, jerarquía GPU–DRAM–SSD y dirección experimental de inyección residual `h'_t = h_t + g_t · m_t`. |
+| **XMemTransfer** | [OLAResearch/XMemTransfer](https://github.com/OLAResearch/XMemTransfer) · [Web](https://www.olaresearch.org/XMemTransfer/) | Transferencia de memoria externa entre modelos distintos (*target-side readers* independientes del tokenizador). |
+| **DeepSeek Engram** | [deepseek-ai/Engram](https://github.com/deepseek-ai/Engram) | Memoria condicional y mecanismos de *lookup* escalable fuera de los pesos. |
+| **llama.cpp** | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | Motor nativo C++ de inferencia local cuantizada (`GGUF`, `mmap`, NEON/arm64). |
+| **stable-diffusion.cpp** | [leejet/stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | Binario local `sd-cli` para generación de imágenes offline (Beta). |
+| **Modelos abiertos** | [Qwen3.5 (Unsloth/Qwen)](https://huggingface.co/unsloth) · [Heretic (mradermacher)](https://huggingface.co/mradermacher/Qwen3.5-2B-Uncensored-Heretic-Peymandc-i1-GGUF) · [Dolphin 3.0 (bartowski)](https://huggingface.co/bartowski/Dolphin3.0-Llama3.2-1B-GGUF) | Pesos GGUF locales verificados en hardware real (Android 15, 3.75 GB RAM). |
+| **Hugging Face Hub API** | [huggingface.co](https://huggingface.co/models?library=gguf) | Búsqueda y descarga directa de modelos GGUF desde la app. |
+
+> **Nota de honestidad científica:** TF-Engram, XMemTransfer y DeepSeek Engram son líneas de investigación distintas; Cartucho IA cita cada una por separado y no presenta como propio trabajo previo de terceros ni afirma resultados que no estén medidos en dispositivo real.
+
+## Cómo citar
+
+```bibtex
+@software{cartucho_ia_2026,
+  author  = {kevinmm44z},
+  title   = {Cartucho IA: Offline Local AI with Portable External .engram Memory},
+  year    = {2026},
+  url     = {https://github.com/kevinmm44z/cartucho-ia},
+  version = {4.8.1}
+}
 ```
 
 ## Licencia
