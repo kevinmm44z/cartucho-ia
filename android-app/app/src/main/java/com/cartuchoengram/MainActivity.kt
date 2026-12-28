@@ -53,16 +53,17 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-private val Obsidian = Color(0xFF0B0E14)
-private val CardSurface = Color(0xFF121722)
-private val ElevatedSurface = Color(0xFF1A2232)
-private val Border = Color(0xFF1F2937)
-private val Cyan = Color(0xFF38BDF8)
-private val Emerald = Color(0xFF10B981)
-private val Amber = Color(0xFFF59E0B)
-private val TextMain = Color(0xFFF8FAFC)
-private val TextMuted = Color(0xFF94A3B8)
-private val ErrorRed = Color(0xFFEF4444)
+// Neutral Carbon Monochrome Palette (WCAG 2.2 AA/AAA — ChatGPT / Apple / Linear grade)
+private val Obsidian = Color(0xFF111111)
+private val CardSurface = Color(0xFF1B1B1D)
+private val ElevatedSurface = Color(0xFF262629)
+private val Border = Color(0xFF2C2C30)
+private val Cyan = Color(0xFFF5F5F7)        // Crisp monochrome primary accent (no harsh neon)
+private val Emerald = Color(0xFF34D399)     // Semantic ready dot only
+private val Amber = Color(0xFFFBBF24)
+private val TextMain = Color(0xFFF5F5F7)
+private val TextMuted = Color(0xFFA1A1AA)
+private val ErrorRed = Color(0xFFF87171)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -462,45 +463,18 @@ fun CartuchoEngramApp() {
                             }
                         },
                         bottomBar = {
-                            NavigationBar(
-                                containerColor = CardSurface,
-                                tonalElevation = 0.dp,
-                            ) {
-                                NavigationBarItem(
-                                    selected = tab == 0,
-                                    onClick = { tab = 0 },
-                                    icon = { Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "Chat") },
-                                    label = { Text("Chat") },
-                                    colors = navItemColors(),
-                                )
-                                NavigationBarItem(
-                                    selected = tab == 1,
-                                    onClick = { tab = 1 },
-                                    icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Forja") },
-                                    label = { Text("Forja") },
-                                    colors = navItemColors(),
-                                )
-                                NavigationBarItem(
-                                    selected = tab == 2,
-                                    onClick = {
-                                        tab = 2
+                            CleanBottomBar(
+                                selectedTab = tab,
+                                onSelectTab = { newTab ->
+                                    tab = newTab
+                                    if (newTab == 2) {
                                         scope.launch {
                                             refreshCatalogsAsync()
                                             refreshNativeStateAsync()
                                         }
-                                    },
-                                    icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = "Biblioteca") },
-                                    label = { Text("Biblioteca") },
-                                    colors = navItemColors(),
-                                )
-                                NavigationBarItem(
-                                    selected = tab == 3,
-                                    onClick = { tab = 3 },
-                                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "Ajustes") },
-                                    label = { Text("Ajustes") },
-                                    colors = navItemColors(),
-                                )
-                            }
+                                    }
+                                },
+                            )
                         },
                     ) { padding ->
                         Box(
@@ -799,12 +773,76 @@ fun CartuchoEngramApp() {
 }
 
 @Composable
+private fun CleanBottomBar(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+) {
+    val barBg = Color(0xFF161618)
+    val inactive = Color(0xFF8E8E93)
+    val items = listOf(
+        Triple(0, "Chat", if (selectedTab == 0) Icons.Rounded.ChatBubble else Icons.Rounded.ChatBubbleOutline),
+        Triple(1, "Forja", Icons.Rounded.AutoAwesome),
+        Triple(2, "Biblioteca", Icons.Rounded.FolderOpen),
+        Triple(3, "Ajustes", Icons.Rounded.Settings),
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(barBg)
+            .navigationBarsPadding(),
+    ) {
+        HorizontalDivider(color = Border, thickness = 0.5.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { (idx, label, icon) ->
+                val isSelected = selectedTab == idx
+                val tint = if (isSelected) TextMain else inactive
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelectTab(idx) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(24.dp)
+                            .height(2.dp)
+                            .background(if (isSelected) TextMain else Color.Transparent),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = label,
+                        color = tint,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun navItemColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = Cyan,
-    selectedTextColor = Cyan,
-    indicatorColor = Cyan.copy(alpha = 0.14f),
-    unselectedIconColor = TextMuted,
-    unselectedTextColor = TextMuted,
+    selectedIconColor = TextMain,
+    selectedTextColor = TextMain,
+    indicatorColor = Color.Transparent,
+    unselectedIconColor = Color(0xFF8E8E93),
+    unselectedTextColor = Color(0xFF8E8E93),
 )
 
 @Composable
@@ -1513,26 +1551,25 @@ fun ChatScreen(
                 Spacer(Modifier.height(14.dp))
                 Text("Cartucho IA", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 Text(
-                    "IA local offline · Rol: ${activeProfile.label}",
+                    "Listo · Sin internet · Rol: ${activeProfile.label}",
                     color = TextMuted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp, bottom = 22.dp),
                 )
                 quickPrompts.forEach { sample ->
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = CardSurface,
-                        border = BorderStroke(1.dp, Border),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 3.dp)
                             .clickable(enabled = modelInfo.loaded && !isGenerating) { sendPrompt(sample) },
                     ) {
                         Text(
                             text = sample,
                             color = if (modelInfo.loaded) TextMain else TextMuted,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         )
                     }
                 }

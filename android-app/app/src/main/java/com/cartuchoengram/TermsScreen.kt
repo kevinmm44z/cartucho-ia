@@ -16,13 +16,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Obsidian = Color(0xFF090B10)
-private val CardSurface = Color(0xFF12161F)
-private val Border = Color(0xFF1F2633)
-private val Cyan = Color(0xFF00E5FF)
-private val Emerald = Color(0xFF00E676)
-private val TextMain = Color(0xFFF1F5F9)
-private val TextMuted = Color(0xFF8A94A6)
+private val Obsidian = Color(0xFF111111)
+private val CardSurface = Color(0xFF1B1B1D)
+private val Border = Color(0xFF2C2C30)
+private val Cyan = Color(0xFFF5F5F7)
+private val Emerald = Color(0xFF34D399)
+private val TextMain = Color(0xFFF5F5F7)
+private val TextMuted = Color(0xFFA1A1AA)
 
 @Composable
 fun TermsScreen(onAccept: () -> Unit) {
@@ -40,7 +40,7 @@ fun TermsScreen(onAccept: () -> Unit) {
     ) {
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Cartucho IA · v1.1.0 · Android 7–16",
+            text = "Cartucho IA · v1.3.0 · Android 7–16",
             color = Cyan,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,

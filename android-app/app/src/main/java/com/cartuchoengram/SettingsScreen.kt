@@ -24,12 +24,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Obsidian = Color(0xFF0B0E14)
-private val CardSurface = Color(0xFF121722)
-private val Border = Color(0xFF1F2937)
-private val Cyan = Color(0xFF38BDF8)
-private val TextMain = Color(0xFFF8FAFC)
-private val TextMuted = Color(0xFF94A3B8)
+private val Obsidian = Color(0xFF111111)
+private val CardSurface = Color(0xFF1B1B1D)
+private val Border = Color(0xFF2C2C30)
+private val Cyan = Color(0xFFF5F5F7)
+private val TextMain = Color(0xFFF5F5F7)
+private val TextMuted = Color(0xFFA1A1AA)
 
 @Composable
 fun SettingsScreen(

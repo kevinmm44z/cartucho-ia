@@ -29,16 +29,16 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.io.File
 
-private val Obsidian = Color(0xFF0B0E14)
-private val CardSurface = Color(0xFF121722)
-private val ElevatedSurface = Color(0xFF1A2232)
-private val Border = Color(0xFF1F2937)
-private val Cyan = Color(0xFF38BDF8)
-private val Emerald = Color(0xFF10B981)
-private val Amber = Color(0xFFF59E0B)
-private val ErrorRed = Color(0xFFEF4444)
-private val TextMain = Color(0xFFF8FAFC)
-private val TextMuted = Color(0xFF94A3B8)
+private val Obsidian = Color(0xFF111111)
+private val CardSurface = Color(0xFF1B1B1D)
+private val ElevatedSurface = Color(0xFF262629)
+private val Border = Color(0xFF2C2C30)
+private val Cyan = Color(0xFFF5F5F7)
+private val Emerald = Color(0xFF34D399)
+private val Amber = Color(0xFFFBBF24)
+private val ErrorRed = Color(0xFFF87171)
+private val TextMain = Color(0xFFF5F5F7)
+private val TextMuted = Color(0xFFA1A1AA)
 
 @Composable
 fun ImageGenScreen(
