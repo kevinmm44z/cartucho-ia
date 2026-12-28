@@ -493,6 +493,13 @@ fun CartuchoEngramApp() {
                                     label = { Text("Biblioteca") },
                                     colors = navItemColors(),
                                 )
+                                NavigationBarItem(
+                                    selected = tab == 3,
+                                    onClick = { tab = 3 },
+                                    icon = { Icon(Icons.Rounded.Image, contentDescription = "Imagen") },
+                                    label = { Text("Imagen") },
+                                    colors = navItemColors(),
+                                )
                             }
                         },
                     ) { padding ->
@@ -579,7 +586,7 @@ fun CartuchoEngramApp() {
                                     },
                                 )
 
-                                else -> LibraryScreen(
+                                2 -> LibraryScreen(
                                     downloadManager = downloadManager,
                                     localModels = localModels,
                                     localCartridges = localCartridges,
@@ -684,6 +691,11 @@ fun CartuchoEngramApp() {
                                         }
                                     },
                                     deviceCaps = deviceCaps,
+                                )
+
+                                else -> ImageGenScreen(
+                                    deviceCaps = deviceCaps,
+                                    onNotify = { msg -> scope.launch { showNotice(msg) } },
                                 )
                             }
 

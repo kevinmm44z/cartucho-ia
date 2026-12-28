@@ -10,13 +10,14 @@ android {
 
     defaultConfig {
         applicationId = "com.cartuchoengram"
-        minSdk = 29
+        minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.0.1"
+        versionCode = 15
+        versionName = "1.1.0"
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            // arm64-v8a (modern Android 7–16) + armeabi-v7a (older 32-bit Android 7–9 devices)
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
         externalNativeBuild {
             cmake {

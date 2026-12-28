@@ -132,6 +132,29 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun image_gen_manager_builds_valid_sd_cli_command_and_catalog() {
+        assertTrue(ImageGenManager.CATALOG.isNotEmpty())
+        assertTrue(ImageGenManager.CATALOG.all { it.url.startsWith("https://huggingface.co/") && it.url.endsWith(".gguf") })
+
+        val cmd = ImageGenManager.buildCommand(
+            binaryPath = "/data/user/0/com.cartuchoengram/files/bin/sd-cli",
+            modelPath = "/tmp/sd15.gguf",
+            prompt = "a minimalist microchip on obsidian desk",
+            outputPath = "/tmp/out.png",
+            width = 512,
+            height = 512,
+            steps = 4,
+            cfgScale = 1.0f,
+            threads = 4,
+        )
+        assertEquals("/data/user/0/com.cartuchoengram/files/bin/sd-cli", cmd[0])
+        assertTrue(cmd.contains("-m"))
+        assertTrue(cmd.contains("--steps"))
+        assertTrue(cmd.contains("4"))
+        assertTrue(cmd.contains("-o"))
+    }
+
+    @Test
     fun native_load_safe_returns_clean_error_when_jni_absent_on_jvm() {
         val res = EngramNative.loadModelSafe("/nonexistent/model.gguf", 4, 1024)
         assertFalse(res.success)

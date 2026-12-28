@@ -10,13 +10,14 @@
 
 ## 📲 Descarga directa (Android 10–16, `arm64-v8a`)
 
-[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v1.0.0-00E5FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.0.0/app-debug.apk)
+[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v1.1.0-00E5FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.1.0/app-debug.apk)
 
-**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.0.0/app-debug.apk>
+**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.1.0/app-debug.apk>
 
-- Release: [Cartucho IA v1.0.0 (Dual-Path Flash-Engram + Swap Lab)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v1.0.0)
+- Release: [Cartucho IA v1.1.0 (Android 7–16 · arm64 + armeabi-v7a + Imagen SD.cpp)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v1.1.0)
 - Página de descarga web: <https://kevinmm44z.github.io/cartucho-ia/> (`docs/index.html`)
-- Tamaño: ~77 MB (APK debug, incluye **Dual-Path Flash-Engram** que sube precisión factual de `5%` a `90%` en modelos pequeños, **Laboratorio Flash-Engram** ejecutable en tu propio teléfono, **UI minimalista**, **System-Engram** intercambiable, `llama.cpp v1.1.1` en `Release -O3`, caché LRU Flash ↔ RAM y cartucho `Kyberos Manual` para `Qwen3.5-0.8B`).
+- Experimento Android 4.x (API 14–20): [`legacy-android4/README.md`](legacy-android4/README.md) (`llama2.c` ARMv7 estático).
+- Tamaño: **~41 MB** (APK universal `arm64-v8a` + `armeabi-v7a` 32-bit, **Android 7.0 – 16**). Verificado en teléfono real Android 15 (`9185W`, `3.75 GB` RAM): **`10.0 tok/s`**, **`730 MB` PSS**, respuesta exacta **`312 vatios`**, Swap Lab **`P50 = 30 µs` / `65.0%` hit-rate**.
 - Requisitos: Android 10 o superior (API 29+, `arm64-v8a`), compatible con Android 15/16 (edge-to-edge + páginas de 16 KB).
 - El APK está firmado con la clave de depuración, por eso Android pedirá permiso para instalar apps desconocidas.
 
