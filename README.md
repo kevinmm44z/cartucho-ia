@@ -1,8 +1,16 @@
 # Cartucho IA — IA Local Offline + Agente Puro + TF-Engram
 
+**Idioma:** **Español** | [English](README.en.md)
+
 [![Release](https://img.shields.io/badge/Android%20APK-v4.8.1-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.8.1)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-94-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
+
+<p align="center">
+  <img src="docs/screenshots/eval_v5/demo_preview.gif" width="270" alt="GIF real grabado en tablet Android 15 mostrando Cartucho IA" />
+</p>
+
+> Documentación extra: [**Benchmarks reales**](BENCHMARKS.md) · [**Roadmap**](ROADMAP.md) · [**Cómo contribuir**](CONTRIBUTING.md)
 
 **Cartucho IA** es un proyecto abierto que investiga **cómo darle más conocimiento y capacidad a una IA pequeña que corre 100% en local en un teléfono** (sin internet ni servidores), mediante **cartuchos de memoria externa (`.engram`)** y herramientas exactas que el propio modelo aprende a invocar en modo agente.
 
