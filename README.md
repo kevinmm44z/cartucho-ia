@@ -1,6 +1,6 @@
 # Cartucho IA — IA Local Offline + Agente Puro + TF-Engram
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.7.1-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.1)
+[![Release](https://img.shields.io/badge/Android%20APK-v4.7.2-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.2)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-94-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
 
@@ -29,19 +29,25 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v4.7.1](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.7.1-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.1/app-debug.apk)
+[![Descargar APK v4.7.2](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.7.2-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.2/app-debug.apk)
 
-- **Release:** [Cartucho IA v4.7.1 — Buscador Hugging Face GGUF (en vivo) + Logo HF + Cartucho STEM predeterminado](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.1)
-- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.1/app-debug.apk>
+- **Release:** [Cartucho IA v4.7.2 — Flujo de bienvenida STEM actualizado + Buscador Hugging Face GGUF en vivo](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.2)
+- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.2/app-debug.apk>
 - **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
 
 ---
 
-## Capturas frescas verificadas en tablet Android 15 (`v4.7.1`, sin teclado ni texto cortado)
+## Guía paso a paso desde el primer arranque (`v4.7.2`, capturas reales en tablet Android 15)
+
+### Paso 1 a 3 — Bienvenida, elección del modelo inicial e Imágenes Beta
+
+| 1. Bienvenida y cartucho STEM predeterminado | 2. Elige tu modelo (Normal / Sin censura / Razona) | 3. Aviso Imágenes Beta y descarga |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/eval_v5/step1_bienvenida.png" width="240" alt="Paso 1: Bienvenida y explicación del cartucho STEM" /> | <img src="docs/screenshots/eval_v5/step2_elegir_modelo.png" width="240" alt="Paso 2: Selección inicial de modelos" /> | <img src="docs/screenshots/eval_v5/step3_imagenes_beta_y_descarga.png" width="240" alt="Paso 3: Aviso imágenes Beta y botón de descarga" /> |
 
 ### Buscador real de modelos GGUF en Hugging Face + niveles de razonamiento
 
-| Botón `+` expandido + **Logo Hugging Face** | Búsqueda en vivo en Hugging Face | Archivos `.gguf` listos para bajar |
+| 4. Botón `+` expandido + **Logo Hugging Face** | 5. Búsqueda en vivo en Hugging Face | 6. Archivos `.gguf` listos para bajar |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/eval_v5/09_plus_selector_sheet.png" width="240" alt="Selector de modelos con logo de Hugging Face y niveles de razonamiento" /> | <img src="docs/screenshots/eval_v5/10_hf_search_repos.png" width="240" alt="Resultados en vivo de Hugging Face GGUF" /> | <img src="docs/screenshots/eval_v5/11_hf_search_files.png" width="240" alt="Lista de archivos GGUF descargables con tamaño en MB" /> |
 
