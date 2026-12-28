@@ -2,7 +2,7 @@
 
 ![Banner de CARTUCHO-ENGRAM](assets/hero_banner.png)
 
-[![Release](https://img.shields.io/badge/Android%20APK-v3.9.2-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.9.2)
+[![Release](https://img.shields.io/badge/Android%20APK-v3.9.4-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.9.4)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
@@ -23,10 +23,10 @@
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v3.9.2](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v3.9.2-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.9.2/app-debug.apk)
+[![Descargar APK v3.9.4](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v3.9.4-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.9.4/app-debug.apk)
 
-- **Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.9.2/app-debug.apk>
-- **Release:** [Cartucho IA v3.9.2 — Cadena de Pensamiento Real + Agente Tool-Use + Visor HTML Inline](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.9.2)
+- **Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.9.4/app-debug.apk>
+- **Release:** [Cartucho IA v3.9.4 — Cadena de Pensamiento Real + Agente Tool-Use + Visor HTML Inline](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.9.4)
 - **Página web de descarga:** <https://kevinmm44z.github.io/cartucho-ia/> (`docs/index.html`)
 - **Compatibilidad:** Android 7.0 – 16 (`arm64-v8a` + `armeabi-v7a`, edge-to-edge y páginas de 16 KB).
 - **Experimento Android 4.x (API 14–20):** [`legacy-android4/README.md`](legacy-android4/README.md).
@@ -46,9 +46,9 @@ Toca el nombre del modelo arriba o el botón **`+`** para cambiar entre **`Qwen3
 ### 2. Activar la cadena de pensamiento real en vivo (`Pensar ON`)
 Pulsa **`Pensar`** en la esquina superior derecha del Chat para activar el razonamiento nativo `<think>…</think>` de `Qwen3.5` (corregido en C++ con `llama_token_to_piece(..., special = true)`). Verás el pensamiento real del modelo token por token antes de su respuesta final.
 
-| Razonamiento `<think>` en tiempo real | Estado de preparación estilo PocketPal |
+| Razonamiento `<think>` en tiempo real | Resultado limpio con `ThinkingGuard` + Unicode (`F = m · a`) |
 | :---: | :---: |
-| <img src="docs/screenshots/08_pensar_en_vivo.png" width="280" alt="Razonamiento en vivo Qwen3.5-0.8B" /> | <img src="docs/screenshots/07_cargando_pocketpal.png" width="280" alt="Estado de carga estilo PocketPal" /> |
+| <img src="docs/screenshots/08_pensar_en_vivo.png" width="280" alt="Razonamiento en vivo Qwen3.5-0.8B" /> | <img src="docs/screenshots/13_v394_THINKING_GUARD_CLEAN.png" width="280" alt="Razonamiento finalizado y fórmula Unicode limpia" /> |
 
 ### 3. Agente Local Real: herramientas Android, diagnóstico, notas y calculadora
 En el modo Agente, el LLM tiene acceso real a herramientas locales seguras dentro de un sandbox Android (sin root y sin internet). Cada ejecución se separa visualmente en la tarjeta **`Ejecutando herramienta…` / `Herramienta ejecutada`** para nunca confundirla con la respuesta final del modelo.
