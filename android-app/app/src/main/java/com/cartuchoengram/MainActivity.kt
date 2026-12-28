@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -564,6 +566,7 @@ fun CartuchoEngramApp() {
                                     modelName = modelName,
                                     modelPath = modelPath,
                                     modelInfo = modelInfo,
+                                    onBack = { tab = 0 },
                                     onOpenLibrary = { tab = 2 },
                                     onCartuchoReady = { dir, name ->
                                         scope.launch {
@@ -573,6 +576,7 @@ fun CartuchoEngramApp() {
                                 )
 
                                 2 -> LibraryScreen(
+                                    onBack = { tab = 0 },
                                     downloadManager = downloadManager,
                                     localModels = localModels,
                                     localCartridges = localCartridges,
@@ -1180,9 +1184,9 @@ fun ChatScreen(
 
     val quickPrompts = remember {
         listOf(
-            "¿Cuál es el consumo nominal del Núcleo Kyberos MK-IV?",
-            "¿Cuál es el voltaje y frecuencia principal de Kyberos MK-IV?",
-            "Explícame en 2 líneas qué es una memoria externa para IA.",
+            "Explícame algo difícil de forma sencilla",
+            "Ayúdame a redactar un mensaje o correo",
+            "¿Qué puedes hacer sin conexión a internet?",
         )
     }
 
@@ -1577,19 +1581,15 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Cyan.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = Cyan, modifier = Modifier.size(28.dp))
-                }
-                Spacer(Modifier.height(14.dp))
-                Text("Cartucho IA", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Image(
+                    painter = painterResource(id = R.drawable.ic_cartucho_foreground),
+                    contentDescription = "Logo Cartucho IA",
+                    modifier = Modifier.size(64.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("¿En qué te puedo ayudar hoy?", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
                 Text(
-                    "Listo · Sin internet · Rol: ${activeProfile.label}",
+                    "Privado · Funciona sin internet",
                     color = TextMuted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp, bottom = 22.dp),
@@ -1848,9 +1848,11 @@ fun ForgeScreen(
     modelName: String,
     modelPath: String?,
     modelInfo: ModelInfoSnapshot,
+    onBack: () -> Unit = {},
     onOpenLibrary: () -> Unit,
     onCartuchoReady: (String, String) -> Unit,
 ) {
+    BackHandler { onBack() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var documentText by remember { mutableStateOf("") }
@@ -1888,9 +1890,17 @@ fun ForgeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Forja de Cartuchos", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextMain)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "Regresar", tint = TextMain)
+            }
+            Text("Crear cartucho", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextMain)
+        }
         Text(
-            "Compila documentos locales en cartuchos .engram compatibles con el modelo actualmente cargado.",
+            "Convierte tus documentos en memoria offline para el asistente.",
             color = TextMuted,
             fontSize = 13.sp,
         )
@@ -2020,6 +2030,7 @@ fun ForgeStep(number: String, title: String, detail: String) {
 
 @Composable
 fun LibraryScreen(
+    onBack: () -> Unit = {},
     downloadManager: ModelDownloadManager,
     localModels: List<LocalModelEntry>,
     localCartridges: List<LocalCartridgeEntry>,
@@ -2048,15 +2059,25 @@ fun LibraryScreen(
         localModels.filter { File(it.path).name !in catalogFileNames }
     }
 
+    BackHandler { onBack() }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("Biblioteca", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextMain)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Regresar", tint = TextMain)
+                }
+                Text("Modelos y cartuchos", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextMain)
+            }
             Text(
-                "Gestiona tus modelos locales (.gguf) y cartuchos de memoria (.engram).",
+                "Descarga o cambia los modelos y memorias guardadas en tu dispositivo.",
                 color = TextMuted,
                 fontSize = 13.sp,
             )

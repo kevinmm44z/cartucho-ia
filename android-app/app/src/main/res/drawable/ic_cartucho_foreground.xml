@@ -3,55 +3,31 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer cartridge shell (centered in 66dp adaptive safe zone: x=26..82, y=24..84) -->
+    <!-- Minimalist Split-Processor Mark (Claude-inspired simplicity) -->
+    <!-- Top pins (left/center/right) -->
     <path
-        android:fillColor="#1A2232"
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="2.2"
-        android:pathData="M34,25 H74 L80,31 V75 A4,4 0 0 1 76,79 H32 A4,4 0 0 1 28,75 V31 Z" />
+        android:fillColor="#A1A1AA"
+        android:pathData="M42,27 H45.5 V33 H42 Z M52.25,27 H55.75 V33 H52.25 Z M62.5,27 H66 V33 H62.5 Z" />
+    <!-- Bottom pins -->
+    <path
+        android:fillColor="#A1A1AA"
+        android:pathData="M42,75 H45.5 V81 H42 Z M52.25,75 H55.75 V81 H52.25 Z M62.5,75 H66 V81 H62.5 Z" />
+    <!-- Left pins -->
+    <path
+        android:fillColor="#A1A1AA"
+        android:pathData="M27,42 H33 V45.5 H27 Z M27,52.25 H33 V55.75 H27 Z M27,62.5 H33 V66 H27 Z" />
+    <!-- Right pins -->
+    <path
+        android:fillColor="#A1A1AA"
+        android:pathData="M75,42 H81 V45.5 H75 Z M75,52.25 H81 V55.75 H75 Z M75,62.5 H81 V66 H75 Z" />
 
-    <!-- Top grip ribs -->
+    <!-- Left processor half (Model engine — clean off-white) -->
     <path
-        android:fillColor="#00E5FF"
-        android:pathData="M38,29 H70 V32 H38 Z" />
-    <path
-        android:fillColor="#00B8D4"
-        android:pathData="M42,34 H66 V36.5 H42 Z" />
+        android:fillColor="#F5F5F7"
+        android:pathData="M40,35 H63 L35,63 V40 A5,5 0 0 1 40,35 Z" />
 
-    <!-- Recessed neural memory window -->
+    <!-- Right processor half (Removable .engram cartridge — subtle warm accent, offset cleanly) -->
     <path
-        android:fillColor="#0B101B"
-        android:strokeColor="#2A364B"
-        android:strokeWidth="1.2"
-        android:pathData="M36,41 H72 A3,3 0 0 1 75,44 V66 A3,3 0 0 1 72,69 H36 A3,3 0 0 1 33,66 V44 A3,3 0 0 1 36,41 Z" />
-
-    <!-- Neural circuit traces inside window -->
-    <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:pathData="M41,55 L49,55 M59,55 L67,55 M54,46 L54,50 M54,60 L54,64" />
-    <path
-        android:strokeColor="#00E676"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:pathData="M43,48 L49,52 M65,48 L59,52 M43,62 L49,58 M65,62 L59,58" />
-
-    <!-- Central AI Core diamond -->
-    <path
-        android:fillColor="#00E5FF"
-        android:pathData="M54,49 L60,55 L54,61 L48,55 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,52.2 L56.8,55 L54,57.8 L51.2,55 Z" />
-
-    <!-- Active status LED -->
-    <path
-        android:fillColor="#00E676"
-        android:pathData="M68,45 a2,2 0 1,1 -0.01,0 Z" />
-
-    <!-- Gold/Cyan bottom connector pins -->
-    <path
-        android:fillColor="#FFD740"
-        android:pathData="M36,79 H40 V84 H36 Z M44,79 H48 V84 H44 Z M52,79 H56 V84 H52 Z M60,79 H64 V84 H60 Z M68,79 H72 V84 H68 Z" />
+        android:fillColor="#D97757"
+        android:pathData="M73,45 V68 A5,5 0 0 1 68,73 H45 L73,45 Z" />
 </vector>

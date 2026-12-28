@@ -10,7 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -71,18 +71,18 @@ fun SettingsScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Regresar", tint = TextMain)
+                }
                 Text(
-                    text = "Ajustes del motor",
+                    text = "Ajustes",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextMain,
                     fontWeight = FontWeight.Bold,
                 )
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = TextMuted)
-                }
             }
 
             // Tools moved cleanly out of the bottom bar (ChatGPT / Claude / WeChat pattern)
