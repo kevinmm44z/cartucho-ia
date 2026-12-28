@@ -24,12 +24,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Obsidian = Color(0xFF090B10)
-private val CardSurface = Color(0xFF12161F)
-private val Border = Color(0xFF1F2633)
-private val Cyan = Color(0xFF00E5FF)
-private val TextMain = Color(0xFFF1F5F9)
-private val TextMuted = Color(0xFF8A94A6)
+private val Obsidian = Color(0xFF0B0E14)
+private val CardSurface = Color(0xFF121722)
+private val Border = Color(0xFF1F2937)
+private val Cyan = Color(0xFF38BDF8)
+private val TextMain = Color(0xFFF8FAFC)
+private val TextMuted = Color(0xFF94A3B8)
 
 @Composable
 fun SettingsScreen(
@@ -84,7 +84,7 @@ fun SettingsScreen(
 
             // System-Engram profile selector (replaces hardcoded system prompt)
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
                 border = BorderStroke(1.dp, Border),
             ) {
@@ -127,7 +127,7 @@ fun SettingsScreen(
 
             // Temperature
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
                 border = BorderStroke(1.dp, Border),
             ) {
@@ -156,7 +156,7 @@ fun SettingsScreen(
 
             // Context size (FilterChips instead of buggy permanently-open DropdownMenu)
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
                 border = BorderStroke(1.dp, Border),
             ) {
@@ -199,7 +199,7 @@ fun SettingsScreen(
 
             // Max tokens
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
                 border = BorderStroke(1.dp, Border),
             ) {
@@ -223,7 +223,7 @@ fun SettingsScreen(
 
             // CPU threads
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
                 border = BorderStroke(1.dp, Border),
             ) {
@@ -247,7 +247,7 @@ fun SettingsScreen(
 
             // Real-time reasoning toggle (default OFF = "No razonar")
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
                 border = BorderStroke(1.dp, Border),
             ) {
@@ -283,7 +283,7 @@ fun SettingsScreen(
 
             // Token monitor toggle
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
                 border = BorderStroke(1.dp, Border),
             ) {
@@ -315,7 +315,7 @@ fun SettingsScreen(
 
             // On-device Flash-Engram Swap Lab (tests this phone's real Flash <-> RAM LRU speed)
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
                 border = BorderStroke(1.dp, Border),
             ) {
@@ -377,7 +377,7 @@ fun SettingsScreen(
                     onClose()
                 },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
             ) {
                 Text("Aplicar y cerrar", fontWeight = FontWeight.Bold)

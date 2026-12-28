@@ -29,16 +29,16 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.io.File
 
-private val Obsidian = Color(0xFF090B10)
-private val CardSurface = Color(0xFF12161F)
-private val ElevatedSurface = Color(0xFF19202D)
-private val Border = Color(0xFF1F2633)
-private val Cyan = Color(0xFF00E5FF)
-private val Emerald = Color(0xFF00E676)
-private val Amber = Color(0xFFFFC107)
-private val ErrorRed = Color(0xFFFF5252)
-private val TextMain = Color(0xFFF1F5F9)
-private val TextMuted = Color(0xFF8A94A6)
+private val Obsidian = Color(0xFF0B0E14)
+private val CardSurface = Color(0xFF121722)
+private val ElevatedSurface = Color(0xFF1A2232)
+private val Border = Color(0xFF1F2937)
+private val Cyan = Color(0xFF38BDF8)
+private val Emerald = Color(0xFF10B981)
+private val Amber = Color(0xFFF59E0B)
+private val ErrorRed = Color(0xFFEF4444)
+private val TextMain = Color(0xFFF8FAFC)
+private val TextMuted = Color(0xFF94A3B8)
 
 @Composable
 fun ImageGenScreen(
@@ -175,7 +175,7 @@ fun ImageGenScreen(
             // Step 1: If no model is downloaded yet, show ONE super clear card
             if (selectedModel == null) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = CardSurface,
                     border = BorderStroke(1.dp, Cyan.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth(),
@@ -218,7 +218,7 @@ fun ImageGenScreen(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null)
@@ -236,7 +236,7 @@ fun ImageGenScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (fastMode) Cyan.copy(alpha = 0.14f) else CardSurface,
                     border = BorderStroke(1.dp, if (fastMode) Cyan else Border),
                     modifier = Modifier.weight(1f).clickable {
@@ -251,7 +251,7 @@ fun ImageGenScreen(
                     }
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (!fastMode) Cyan.copy(alpha = 0.14f) else CardSurface,
                     border = BorderStroke(1.dp, if (!fastMode) Cyan else Border),
                     modifier = Modifier.weight(1f).clickable {
@@ -270,7 +270,7 @@ fun ImageGenScreen(
             // Collapsible advanced options (hidden by default so UI stays super simple)
             if (showAdvanced) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = CardSurface,
                     border = BorderStroke(1.dp, Border),
                     modifier = Modifier.fillMaxWidth(),
@@ -376,7 +376,7 @@ fun ImageGenScreen(
                     Spacer(Modifier.height(4.dp))
                     ideas.forEach { idea ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = CardSurface,
                             border = BorderStroke(1.dp, Border),
                             modifier = Modifier.fillMaxWidth().clickable(enabled = !isGenerating) {
@@ -405,7 +405,7 @@ fun ImageGenScreen(
 
                 // Assistant image bubble
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = CardSurface,
                     border = BorderStroke(1.dp, Border),
                     modifier = Modifier.fillMaxWidth(),
@@ -456,7 +456,7 @@ fun ImageGenScreen(
                 value = prompt,
                 onValueChange = { prompt = it },
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(8.dp),
                 maxLines = 3,
                 placeholder = { Text("Describe tu dibujo...", color = TextMuted) },
                 colors = darkTextFieldColors(),

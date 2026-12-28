@@ -53,16 +53,16 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-private val Obsidian = Color(0xFF090B10)
-private val CardSurface = Color(0xFF12161F)
-private val ElevatedSurface = Color(0xFF19202D)
-private val Border = Color(0xFF1F2633)
-private val Cyan = Color(0xFF00E5FF)
-private val Emerald = Color(0xFF00E676)
-private val Amber = Color(0xFFFFC107)
-private val TextMain = Color(0xFFF1F5F9)
-private val TextMuted = Color(0xFF8A94A6)
-private val ErrorRed = Color(0xFFFF5252)
+private val Obsidian = Color(0xFF0B0E14)
+private val CardSurface = Color(0xFF121722)
+private val ElevatedSurface = Color(0xFF1A2232)
+private val Border = Color(0xFF1F2937)
+private val Cyan = Color(0xFF38BDF8)
+private val Emerald = Color(0xFF10B981)
+private val Amber = Color(0xFFF59E0B)
+private val TextMain = Color(0xFFF8FAFC)
+private val TextMuted = Color(0xFF94A3B8)
+private val ErrorRed = Color(0xFFEF4444)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -496,8 +496,8 @@ fun CartuchoEngramApp() {
                                 NavigationBarItem(
                                     selected = tab == 3,
                                     onClick = { tab = 3 },
-                                    icon = { Icon(Icons.Rounded.Image, contentDescription = "Imagen") },
-                                    label = { Text("Imagen") },
+                                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "Ajustes") },
+                                    label = { Text("Ajustes") },
                                     colors = navItemColors(),
                                 )
                             }
@@ -554,7 +554,7 @@ fun CartuchoEngramApp() {
                                     },
                                     onStopSpeaking = { tts.stop() },
                                     onNotify = { msg -> scope.launch { showNotice(msg) } },
-                                    onOpenSettings = { settingsExpanded = true },
+                                    onOpenSettings = { tab = 3 },
                                     onTelemetryUpdated = { scope.launch { refreshNativeStateAsync() } },
                                     onPersistMessages = {
                                         if (chatMessages.isNotEmpty()) {
@@ -693,9 +693,23 @@ fun CartuchoEngramApp() {
                                     deviceCaps = deviceCaps,
                                 )
 
-                                else -> ImageGenScreen(
-                                    deviceCaps = deviceCaps,
-                                    onNotify = { msg -> scope.launch { showNotice(msg) } },
+                                else -> SettingsScreen(
+                                    engineSettings = engineSettings,
+                                    onSettingsChanged = { newSettings ->
+                                        val ctxChanged = newSettings.nCtx != engineSettings.nCtx
+                                        engineSettings = newSettings
+                                        firstRun.saveEngineSettings(newSettings)
+                                        val currentPath = modelPath
+                                        if (ctxChanged && currentPath != null) {
+                                            scope.launch { activateModel(currentPath, modelName, newSettings) }
+                                        }
+                                    },
+                                    onClose = { tab = 0 },
+                                    showTokenMonitor = showTokenMonitor,
+                                    onTokenMonitorChanged = {
+                                        showTokenMonitor = it
+                                        firstRun.saveShowTokenMonitor(it)
+                                    },
                                 )
                             }
 
@@ -786,9 +800,9 @@ fun CartuchoEngramApp() {
 
 @Composable
 private fun navItemColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = Obsidian,
+    selectedIconColor = Cyan,
     selectedTextColor = Cyan,
-    indicatorColor = Cyan,
+    indicatorColor = Cyan.copy(alpha = 0.14f),
     unselectedIconColor = TextMuted,
     unselectedTextColor = TextMuted,
 )
@@ -1064,6 +1078,29 @@ fun ChatScreen(
     var inputText by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
     var monitorExpanded by remember { mutableStateOf(false) }
+    var showImageStudio by remember { mutableStateOf(false) }
+    val ctxForImg = LocalContext.current
+    val imgCaps = remember { DeviceProbe.inspect(ctxForImg) }
+
+    if (showImageStudio) {
+        BackHandler { showImageStudio = false }
+        Column(modifier = Modifier.fillMaxSize().background(Obsidian)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { showImageStudio = false }) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Volver al chat", tint = TextMain)
+                }
+                Text("Volver al chat", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            HorizontalDivider(color = Border, thickness = 0.5.dp)
+            Box(modifier = Modifier.weight(1f)) {
+                ImageGenScreen(deviceCaps = imgCaps, onNotify = onNotify)
+            }
+        }
+        return
+    }
 
     val quickPrompts = remember {
         listOf(
@@ -1213,9 +1250,9 @@ fun ChatScreen(
             .imePadding()
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        // Minimalist top header bar
+        // Executive WhatsApp/Telegram-style top header bar
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1223,60 +1260,62 @@ fun ChatScreen(
                 Icon(Icons.Rounded.Menu, contentDescription = "Historial", tint = TextMain)
             }
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = CardSurface,
-                border = BorderStroke(1.dp, if (modelInfo.loaded) Border else Amber.copy(alpha = 0.6f)),
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = onOpenModelSelector),
+                    .clickable(onClick = onOpenModelSelector)
+                    .padding(vertical = 4.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
                             .background(if (modelInfo.loaded) Emerald else Amber),
                     )
-                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (isLoadingModel) "Cargando..." else modelName,
                         color = TextMain,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
                 }
+                val subtitle = when {
+                    !telemetry.cartridgeLoaded -> "Sin memoria externa"
+                    !cartridgeEnabled -> "$cartridgeName · desactivado"
+                    else -> "$cartridgeName · activo"
+                }
+                Text(
+                    text = subtitle,
+                    color = if (cartridgeEnabled && telemetry.cartridgeLoaded) Cyan else TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { monitorExpanded = !monitorExpanded },
+                )
             }
 
-            IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.Tune, contentDescription = "Ajustes", tint = TextMuted)
+            IconButton(onClick = { showImageStudio = true }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.Image, contentDescription = "Crear imagen", tint = Cyan)
+            }
+            IconButton(onClick = { monitorExpanded = !monitorExpanded }, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = if (monitorExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.Memory,
+                    contentDescription = "Estado del cartucho",
+                    tint = if (cartridgeEnabled && telemetry.cartridgeLoaded) Cyan else TextMuted,
+                )
             }
         }
+        HorizontalDivider(color = Border, thickness = 0.5.dp)
 
-        // Minimalist progressive-disclosure control strip (Cartridge + Mode + Reasoning)
-        Spacer(Modifier.height(6.dp))
         val activeProfile = remember(engineSettings.systemProfile) {
             SystemEngramProfile.fromId(engineSettings.systemProfile)
         }
-        val pillColor = when {
-            !telemetry.cartridgeLoaded || !cartridgeEnabled -> TextMuted
-            modelInfo.loaded && !telemetry.cartridgeCompatible -> Amber
-            else -> Cyan
-        }
-        val pillLabel = when {
-            !telemetry.cartridgeLoaded -> activeProfile.label
-            !cartridgeEnabled -> "$cartridgeName · OFF"
-            modelInfo.loaded && !telemetry.cartridgeCompatible -> "$cartridgeName · Incomp."
-            else -> "$cartridgeName · ON"
-        }
+        if (false) {
+        val pillColor = TextMuted
+        val pillLabel = ""
 
         Row(
             modifier = Modifier
@@ -1336,6 +1375,8 @@ fun ChatScreen(
                 ),
                 shape = RoundedCornerShape(50),
             )
+        }
+
         }
 
         // Expandable technical panel (hidden by default for clean minimalist UI)
@@ -1531,21 +1572,33 @@ fun ChatScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Composer row
+        // Unified crisp composer row (Telegram / WhatsApp style: [+] Imagen | Input | Send)
+        HorizontalDivider(color = Border, thickness = 0.5.dp)
+        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            IconButton(
+                onClick = { showImageStudio = true },
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CardSurface),
+            ) {
+                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = "Crear imagen", tint = Cyan, modifier = Modifier.size(20.dp))
+            }
+
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(8.dp),
                 maxLines = 4,
                 placeholder = {
                     Text(
-                        if (modelInfo.loaded) "Escribe un mensaje..." else "Carga un modelo en Biblioteca...",
+                        if (modelInfo.loaded) "Mensaje" else "Carga un modelo en Biblioteca",
                         color = TextMuted,
                     )
                 },
@@ -1555,7 +1608,8 @@ fun ChatScreen(
             if (isGenerating) {
                 FilledIconButton(
                     onClick = { EngramNative.nativeStopGeneration() },
-                    modifier = Modifier.size(50.dp),
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = ErrorRed, contentColor = TextMain),
                 ) {
                     Icon(Icons.Rounded.Stop, contentDescription = "Detener")
@@ -1564,15 +1618,16 @@ fun ChatScreen(
                 FilledIconButton(
                     onClick = { sendPrompt(inputText) },
                     enabled = inputText.isNotBlank() && modelInfo.loaded && !isLoadingModel,
-                    modifier = Modifier.size(50.dp),
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = Cyan,
                         contentColor = Obsidian,
-                        disabledContainerColor = Border,
+                        disabledContainerColor = CardSurface,
                         disabledContentColor = TextMuted,
                     ),
                 ) {
-                    Icon(Icons.Rounded.Send, contentDescription = "Enviar")
+                    Icon(Icons.Rounded.Send, contentDescription = "Enviar", modifier = Modifier.size(20.dp))
                 }
             }
         }
