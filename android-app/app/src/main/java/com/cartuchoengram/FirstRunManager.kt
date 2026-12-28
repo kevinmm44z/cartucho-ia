@@ -55,8 +55,9 @@ class FirstRunManager(private val context: Context) {
             nThreads = rawThreads.coerceIn(1, maxThreads),
             enableThinking = prefs.getBoolean("engine_enable_thinking", false),
             systemProfile = SystemEngramProfile.fromId(
-                prefs.getString("engine_system_profile", SystemEngramProfile.CONCISO.id)
+                prefs.getString("engine_system_profile", SystemEngramProfile.DIRECTO.id)
             ).id,
+            customPrompt = prefs.getString("engine_custom_prompt", "") ?: "",
         )
     }
 
@@ -68,6 +69,7 @@ class FirstRunManager(private val context: Context) {
             .putInt("engine_n_threads", settings.nThreads)
             .putBoolean("engine_enable_thinking", settings.enableThinking)
             .putString("engine_system_profile", settings.systemProfile)
+            .putString("engine_custom_prompt", settings.customPrompt)
             .apply()
     }
 

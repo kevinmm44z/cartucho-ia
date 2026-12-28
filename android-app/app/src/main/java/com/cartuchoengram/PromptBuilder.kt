@@ -11,19 +11,35 @@ object PromptBuilder {
         latestUserPrompt: String,
         enableThinking: Boolean,
         maxTurns: Int = 6,
-        systemProfile: String = SystemEngramProfile.CONCISO.id,
+        systemProfile: String = SystemEngramProfile.DIRECTO.id,
         activeCartridgeName: String? = null,
         flashContext: String? = null,
+        customPrompt: String? = null,
     ): String {
         val profile = SystemEngramProfile.fromId(systemProfile)
-        val systemBuilder = StringBuilder(profile.instruction)
-        if (!activeCartridgeName.isNullOrBlank()) {
-            systemBuilder.append("\n[System-Engram activo: ").append(profile.label)
-                .append(" | Cartucho: ").append(activeCartridgeName).append("]")
-        }
-        if (!flashContext.isNullOrBlank()) {
-            systemBuilder.append("\n[ENGRAM-FLASH]: ").append(flashContext)
-                .append("\nUsa estos datos exactos del cartucho si responden la pregunta.")
+        val systemBuilder = StringBuilder()
+
+        when (profile) {
+            SystemEngramProfile.DIRECTO -> {
+                systemBuilder.append("Responde de forma clara y útil en el idioma del usuario.")
+            }
+            SystemEngramProfile.CARTUCHO -> {
+                systemBuilder.append("Prioriza los datos del cartucho de memoria seleccionado y sé exacto.")
+                if (!activeCartridgeName.isNullOrBlank()) {
+                    systemBuilder.append(" [Cartucho: ").append(activeCartridgeName).append("]")
+                }
+                if (!flashContext.isNullOrBlank()) {
+                    systemBuilder.append("\n[Datos del cartucho]: ").append(flashContext)
+                }
+            }
+            SystemEngramProfile.PROMPT -> {
+                val userInstr = customPrompt?.trim().orEmpty()
+                if (userInstr.isNotEmpty()) {
+                    systemBuilder.append(userInstr)
+                } else {
+                    systemBuilder.append("Responde de forma clara y útil en el idioma del usuario.")
+                }
+            }
         }
         val systemText = systemBuilder.toString()
 

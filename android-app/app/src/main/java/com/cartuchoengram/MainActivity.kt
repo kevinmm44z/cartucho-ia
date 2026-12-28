@@ -1242,17 +1242,19 @@ fun ChatScreen(
                     history = emptyList(),
                     latestUserPrompt = prompt,
                     enableThinking = engineSettings.enableThinking,
-                    systemProfile = engineSettings.systemProfile,
+                    systemProfile = SystemEngramProfile.DIRECTO.id,
                     activeCartridgeName = null,
                     flashContext = null,
+                    customPrompt = engineSettings.customPrompt,
                 )
                 val promptOn = PromptBuilder.buildConversationPrompt(
                     history = emptyList(),
                     latestUserPrompt = prompt,
                     enableThinking = engineSettings.enableThinking,
-                    systemProfile = engineSettings.systemProfile,
+                    systemProfile = SystemEngramProfile.CARTUCHO.id,
                     activeCartridgeName = cartridgeName,
                     flashContext = flashHit.combinedText.ifBlank { null },
+                    customPrompt = engineSettings.customPrompt,
                 )
                 val (offText, onText, onHits, onGate) = withContext(Dispatchers.IO) {
                     EngramNative.nativeSetCartridgeEnabled(false)
@@ -1294,7 +1296,8 @@ fun ChatScreen(
                 enableThinking = engineSettings.enableThinking,
                 systemProfile = engineSettings.systemProfile,
                 activeCartridgeName = activeCartForPrompt,
-                flashContext = if (cartridgeEnabled) flashHit.combinedText.ifBlank { null } else null,
+                flashContext = if (cartridgeEnabled && engineSettings.systemProfile == SystemEngramProfile.CARTUCHO.id) flashHit.combinedText.ifBlank { null } else null,
+                customPrompt = engineSettings.customPrompt,
             )
 
             val tokenBuffer = StringBuilder()

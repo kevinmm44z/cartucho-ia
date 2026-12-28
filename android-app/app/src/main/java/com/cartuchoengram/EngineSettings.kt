@@ -3,53 +3,48 @@ package com.cartuchoengram
 import com.cartuchoengram.nativebridge.EngramNative
 
 /**
- * Swappable System-Engram profile that replaces a static text system prompt.
- * Controls how the assistant behaves and how strongly it anchors answers
- * to the active `.engram` cartridge.
+ * Simple 3-way response mode:
+ * - [DIRECTO]: Pure LLM with no extra instructions or cartridge injection.
+ * - [CARTUCHO]: Uses whichever `.engram` cartridge the user currently has selected.
+ * - [PROMPT]: Uses custom instructions written by the user.
  */
 enum class SystemEngramProfile(
     val id: String,
     val label: String,
     val shortHint: String,
-    val instruction: String,
 ) {
-    CONCISO(
-        id = "conciso",
+    DIRECTO(
+        id = "directo",
         label = "Directo",
-        shortHint = "Respuestas claras y breves en tu idioma.",
-        instruction = "Eres un asistente útil, claro y conciso. Responde en el mismo idioma del usuario.",
+        shortHint = "Modelo puro, sin cartucho ni instrucciones extra.",
     ),
-    KYBEROS(
-        id = "kyberos",
-        label = "Memoria Engram",
-        shortHint = "Prioriza hechos del cartucho activo; no inventa.",
-        instruction = "Eres un asistente anclado a la memoria externa (.engram). Prioriza los hechos recuperados del cartucho activo, responde con precisión y admite claramente cuando un dato no esté presente.",
+    CARTUCHO(
+        id = "cartucho",
+        label = "Cartucho",
+        shortHint = "Responde usando el cartucho .engram seleccionado.",
     ),
-    TUTOR(
-        id = "tutor",
-        label = "Tutor",
-        shortHint = "Explica paso a paso con ejemplos simples.",
-        instruction = "Eres un tutor paciente y claro. Explica conceptos complejos paso a paso usando analogías y ejemplos breves en el mismo idioma del usuario.",
-    ),
-    INVESTIGADOR(
-        id = "investigador",
-        label = "Investigador",
-        shortHint = "Separa hechos verificables de hipótesis.",
-        instruction = "Eres un asistente de investigación riguroso. Estructura tus respuestas con claridad y distingue siempre entre hechos confirmados, inferencias e incertidumbre.",
+    PROMPT(
+        id = "prompt",
+        label = "Prompt",
+        shortHint = "Usa las instrucciones que tú escribas abajo.",
     );
 
     companion object {
-        fun fromId(id: String?): SystemEngramProfile =
-            entries.firstOrNull { it.id == id } ?: CONCISO
+        fun fromId(id: String?): SystemEngramProfile = when (id) {
+            "directo", "conciso" -> DIRECTO
+            "cartucho", "kyberos" -> CARTUCHO
+            "prompt" -> PROMPT
+            else -> DIRECTO
+        }
     }
 }
 
 /**
  * Runtime parameters sent to llama.cpp.
  * - [nCtx] defaults to 1024 for reliable mobile RAM usage.
- * - [enableThinking] defaults to false ("No razonar") so models answer directly
- *   unless the user explicitly enables real-time reasoning.
- * - [systemProfile] selects the active System-Engram profile (default "conciso").
+ * - [enableThinking] defaults to false ("No razonar").
+ * - [systemProfile] is one of: "directo", "cartucho", or "prompt".
+ * - [customPrompt] holds the user's own system prompt when [systemProfile] == "prompt".
  */
 data class EngineSettings(
     val nCtx: Int = 1024,
@@ -57,7 +52,8 @@ data class EngineSettings(
     val maxTokens: Int = 256,
     val nThreads: Int = defaultThreads(),
     val enableThinking: Boolean = false,
-    val systemProfile: String = SystemEngramProfile.CONCISO.id,
+    val systemProfile: String = SystemEngramProfile.DIRECTO.id,
+    val customPrompt: String = "",
 ) {
     init {
         require(nCtx in EngramNative.SUPPORTED_CTX) { "n_ctx no soportado: $nCtx" }

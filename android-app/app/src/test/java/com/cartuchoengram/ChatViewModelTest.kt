@@ -76,7 +76,7 @@ class ChatViewModelTest {
         val settings = EngineSettings()
         assertEquals(1024, settings.nCtx)
         assertFalse(settings.enableThinking)
-        assertEquals(SystemEngramProfile.CONCISO.id, settings.systemProfile)
+        assertEquals(SystemEngramProfile.DIRECTO.id, settings.systemProfile)
         assertTrue(settings.nCtx in EngramNative.SUPPORTED_CTX)
     }
 
@@ -84,17 +84,26 @@ class ChatViewModelTest {
     fun system_engram_profile_injects_role_and_cartridge_tag() {
         val p = PromptBuilder.buildConversationPrompt(
             history = emptyList(),
-            latestUserPrompt = "¿Cuál es el consumo nominal?",
+            latestUserPrompt = "¿Qué hacer ante una quemadura leve?",
             enableThinking = false,
-            systemProfile = SystemEngramProfile.KYBEROS.id,
-            activeCartridgeName = "Kyberos Manual",
+            systemProfile = SystemEngramProfile.CARTUCHO.id,
+            activeCartridgeName = "Guía práctica",
+            flashContext = "Enfría la zona con agua corriente limpia durante 10 a 20 minutos.",
         )
-        assertTrue(p.contains("memoria externa (.engram)"))
-        assertTrue(p.contains("Kyberos Manual"))
-        assertTrue(p.contains("Memoria Engram"))
+        assertTrue(p.contains("Guía práctica"))
+        assertTrue(p.contains("10 a 20 minutos"))
+
+        val custom = PromptBuilder.buildConversationPrompt(
+            history = emptyList(),
+            latestUserPrompt = "Hola",
+            enableThinking = false,
+            systemProfile = SystemEngramProfile.PROMPT.id,
+            customPrompt = "Responde siempre en verso.",
+        )
+        assertTrue(custom.contains("Responde siempre en verso."))
 
         val fallback = SystemEngramProfile.fromId("unknown_id")
-        assertEquals(SystemEngramProfile.CONCISO, fallback)
+        assertEquals(SystemEngramProfile.DIRECTO, fallback)
     }
 
     @Test
@@ -117,10 +126,11 @@ class ChatViewModelTest {
             history = emptyList(),
             latestUserPrompt = "¿Cuál es el consumo nominal?",
             enableThinking = false,
+            systemProfile = SystemEngramProfile.CARTUCHO.id,
             activeCartridgeName = "Kyberos Manual",
             flashContext = hit.combinedText,
         )
-        assertTrue(prompt.contains("[ENGRAM-FLASH]"))
+        assertTrue(prompt.contains("[Datos del cartucho]"))
         assertTrue(prompt.contains("312 vatios"))
 
         val benchDir = tempFolder.newFolder("bench_cache")

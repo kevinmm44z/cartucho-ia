@@ -50,7 +50,7 @@ object CartridgeCatalog {
         val totalSize = dir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
         val rawName = dir.name.removeSuffix(".engram")
         val isKyberos = rawName.contains("kyberos", ignoreCase = true)
-        val displayName = if (isKyberos) "Kyberos Manual" else rawName.replace('_', ' ')
+        val displayName = if (isKyberos) "Guía práctica" else rawName.replace('_', ' ')
 
         return LocalCartridgeEntry(
             name = displayName,
