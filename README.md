@@ -2,7 +2,7 @@
 
 ![Banner de CARTUCHO-ENGRAM](assets/hero_banner.png)
 
-[![Release](https://img.shields.io/badge/Android%20APK-v3.9.4-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.9.4)
+[![Release](https://img.shields.io/badge/Android%20APK-v3.10.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.10.0)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
@@ -23,10 +23,10 @@
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v3.9.4](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v3.9.4-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.9.4/app-debug.apk)
+[![Descargar APK v3.10.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v3.10.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.10.0/app-debug.apk)
 
-- **Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.9.4/app-debug.apk>
-- **Release:** [Cartucho IA v3.9.4 — Cadena de Pensamiento Real + Agente Tool-Use + Visor HTML Inline](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.9.4)
+- **Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v3.10.0/app-debug.apk>
+- **Release:** [Cartucho IA v3.10.0 — Cadena de Pensamiento Real + Agente Tool-Use + Visor HTML Inline](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v3.10.0)
 - **Página web de descarga:** <https://kevinmm44z.github.io/cartucho-ia/> (`docs/index.html`)
 - **Compatibilidad:** Android 7.0 – 16 (`arm64-v8a` + `armeabi-v7a`, edge-to-edge y páginas de 16 KB).
 - **Experimento Android 4.x (API 14–20):** [`legacy-android4/README.md`](legacy-android4/README.md).
@@ -96,6 +96,30 @@ El backend de ejecución corre **sin root** y protegido contra inyección de she
 - `<run_cmd>comando</run_cmd>` → ejecuta un comando permitido y devuelve la salida real al LLM.
 - `<calc>expresión</calc>` → evalúa matemáticas exactas (ignora placeholders sin dígitos) y devuelve el resultado real al LLM.
 - `<generate_image>prompt</generate_image>` → ejecuta generación local de imagen con `libsd_cli.so`.
+
+---
+
+## Comparación real en dispositivo: `Qwen3.5-0.8B` vs `Qwen3.5-2B` (+ limitaciones honestas)
+
+Pruebas reales ejecutadas en la misma tablet Android 15 (`TCL 9185W`, `3.75 GB` RAM, `Pensar ON` + `ThinkingGuard` + cartucho **TF-Engram STEM**):
+
+| Prueba real | `Qwen3.5-0.8B-Q4_K_M` (`507 MB`) | `Qwen3.5-2B-Q4_K_M` (`1.19 GB`) |
+|---|---|---|
+| **Segunda Ley de Newton** | Correcta (`F = m · a`, `Razonamiento 563 chars`) | Correcta y más precisa en redacción |
+| **Balanceo químico (`C₃H₈ + O₂ → CO₂ + H₂O`)** | **Exacta:** `C₃H₈ + 5O₂ → 3CO₂ + 4H₂O` (contó `C=3, H=8` en `<think>`) | Exacta y más rápida en español |
+| **Integral (`∫ (3x² + 2x) dx`)** | Resultado **`x³ + x²`** correcto (olvidó `+ C` y copió un ejemplo `<calc>` literal del prompt) | Razona en español limpio e identifica pasos correctamente |
+| **Ecuación cuadrática (`x² - 5x + 6 = 0`)** | Tiende a dudar en `<think>` si no usa `<solve>` | **Excelente:** factorizó `(x-3)(x-2) = 0 → x=3, x=2` directo en español dentro de `<think>` |
+| **Idioma de `<think>`** | Frecuentemente piensa en inglés y traduce | Piensa directamente en español |
+| **Riesgo de bucles / alucinaciones** | Mayor en problemas de varios pasos (mitigado por `ThinkingGuard`) | Mucho menor; elige la herramienta correcta (`<solve>`) |
+| **Velocidad / RAM** | Muy rápido y ligero (`~730 MB` PSS) | Más lento en CPU (`~1.35 GB` PSS, cabe bien en `3.75 GB` RAM) |
+
+### ¿Qué aporta exactamente el cartucho TF-Engram (y qué NO hace)?
+- **Qué SÍ hace:** almacena **conocimiento y fórmulas exactas** (Matemáticas, Física, Química, Cálculo, Integrales, Balanceo químico, comandos Android) fuera de los pesos del modelo (`0` pesos reentrenados). En la pista residual (`v1`), la memoria se inyecta con **0 tokens extra de texto documental** en el prompt (`h'_t = h_t + g_t · m_t`); en Android (`Flash-Engram`), recupera hechos verificados en microsegundos y los combina con herramientas exactas (`StemSolverEngine.kt`).
+- **Qué NO hace:** un cartucho **no aumenta la capacidad de razonamiento ni el tamaño de parámetros** del modelo. Si un modelo `0.8B` no comprende un problema de varios pasos, el cartucho le entrega la fórmula correcta y las herramientas exactas (`<balance>`, `<solve>`, `<derive>`, `<integrate>`, `<calc>`), pero no sustituye el razonamiento de un modelo más grande (`2B+`).
+
+| Balanceo químico exacto (`0.8B`) | Razonamiento en español (`2B`) |
+| :---: | :---: |
+| <img src="docs/screenshots/14_v3100_CHEM_BALANCE.png" width="280" alt="Balanceo químico exacto C3H8 + 5O2 -> 3CO2 + 4H2O" /> | <img src="docs/screenshots/16_v3100_QUADRATIC_2B.png" width="280" alt="Razonamiento cuadrático en español con Qwen3.5-2B" /> |
 
 ---
 
