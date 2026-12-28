@@ -40,7 +40,7 @@ fun TermsScreen(onAccept: () -> Unit) {
     ) {
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Cartucho IA · v1.6.0 · Android 7–16",
+            text = "Cartucho IA · v1.6.1 · Android 7–16",
             color = Cyan,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,

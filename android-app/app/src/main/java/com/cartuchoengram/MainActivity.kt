@@ -1392,22 +1392,10 @@ fun ChatScreen(
                 }
                 Text(
                     text = subtitle,
-                    color = if (cartridgeEnabled && telemetry.cartridgeLoaded) Cyan else TextMuted,
+                    color = if (cartridgeEnabled && telemetry.cartridgeLoaded) TextMuted else TextMuted.copy(alpha = 0.7f),
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { monitorExpanded = !monitorExpanded },
-                )
-            }
-
-            IconButton(onClick = { showImageStudio = true }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.Image, contentDescription = "Crear imagen", tint = Cyan)
-            }
-            IconButton(onClick = { monitorExpanded = !monitorExpanded }, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = if (monitorExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.Memory,
-                    contentDescription = "Estado del cartucho",
-                    tint = if (cartridgeEnabled && telemetry.cartridgeLoaded) Cyan else TextMuted,
                 )
             }
         }
