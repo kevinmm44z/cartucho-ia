@@ -1,6 +1,6 @@
 # Cartucho IA — IA Local Offline + Agente Puro + TF-Engram
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.7.2-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.2)
+[![Release](https://img.shields.io/badge/Android%20APK-v4.8.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.8.0)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-94-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
 
@@ -29,21 +29,26 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v4.7.2](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.7.2-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.2/app-debug.apk)
+[![Descargar APK v4.8.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.8.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.8.0/app-debug.apk)
 
-- **Release:** [Cartucho IA v4.7.2 — Flujo de bienvenida STEM actualizado + Buscador Hugging Face GGUF en vivo](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.2)
-- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.2/app-debug.apk>
+- **Release:** [Cartucho IA v4.8.0 — Tutorial 3 pasos (STEM + Descarga en vivo + Imágenes Beta) + Video real](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.8.0)
+- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.8.0/app-debug.apk>
 - **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
+- **Video real del flujo completo (grabado en tablet Android 15):** [onboarding_v480.mp4](docs/screenshots/eval_v5/onboarding_v480.mp4)
 
 ---
 
-## Guía paso a paso desde el primer arranque (`v4.7.2`, capturas reales en tablet Android 15)
+## Guía paso a paso desde el primer arranque (`v4.8.0`, video + capturas reales)
 
-### Paso 1 a 3 — Bienvenida, elección del modelo inicial e Imágenes Beta
+### Paso 1 → Paso 2 (descarga en vivo) → Paso 3 (Imágenes Beta + botón cálido `Comenzar`)
 
-| 1. Bienvenida y cartucho STEM predeterminado | 2. Elige tu modelo (Normal / Sin censura / Razona) | 3. Aviso Imágenes Beta y descarga |
+| 1. Bienvenida y cartucho STEM | 2. Descarga LLM en progreso (en vivo) | 3. Imágenes Beta + botón cálido `Comenzar` |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/eval_v5/step1_bienvenida.png" width="240" alt="Paso 1: Bienvenida y explicación del cartucho STEM" /> | <img src="docs/screenshots/eval_v5/step2_elegir_modelo.png" width="240" alt="Paso 2: Selección inicial de modelos" /> | <img src="docs/screenshots/eval_v5/step3_imagenes_beta_y_descarga.png" width="240" alt="Paso 3: Aviso imágenes Beta y botón de descarga" /> |
+| <img src="docs/screenshots/eval_v5/step1_bienvenida.png" width="240" alt="Paso 1: Bienvenida v4.8.0 y cartucho STEM" /> | <img src="docs/screenshots/eval_v5/step2b_descargando_modelo.png" width="240" alt="Paso 2: Tarjeta dedicada de descarga en progreso" /> | <img src="docs/screenshots/eval_v5/step3_imagenes_beta.png" width="240" alt="Paso 3: Imágenes Beta con botón cálido Comenzar" /> |
+
+| 2a. Elige tu modelo (Normal / Sin censura) | Video real grabado en tablet (`27 s`, `1.5 MB`) |
+| :---: | :---: |
+| <img src="docs/screenshots/eval_v5/step2_elegir_modelo.png" width="240" alt="Paso 2a: Selección inicial de modelos" /> | [**▶ Ver `onboarding_v480.mp4`**](docs/screenshots/eval_v5/onboarding_v480.mp4)<br/>*(Splash → Paso 1 → Paso 2 → LLM detectado → Paso 3 Imágenes Beta → Descarga live SD-Turbo)* |
 
 ### Buscador real de modelos GGUF en Hugging Face + niveles de razonamiento
 
