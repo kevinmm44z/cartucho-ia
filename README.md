@@ -1,6 +1,6 @@
 # Cartucho IA — IA Local Offline + Agente Puro + TF-Engram
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.5.1-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.5.1)
+[![Release](https://img.shields.io/badge/Android%20APK-v4.6.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.6.0)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-94-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
 
@@ -27,15 +27,23 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v4.5.1](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.5.1-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.5.1/app-debug.apk)
+[![Descargar APK v4.6.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.6.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.6.0/app-debug.apk)
 
-- **Release:** [Cartucho IA v4.5.1 — Agente Puro + Modelos Heretic / Dolphin 3.0 + Compactación 20+ turnos](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.5.1)
-- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.5.1/app-debug.apk>
+- **Release:** [Cartucho IA v4.6.0 — Agente Puro STEM (Física, Química y Matemáticas) en `Qwen3.5-0.8B`](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.6.0)
+- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.6.0/app-debug.apk>
 - **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
 
 ---
 
-## Capturas frescas verificadas en tablet Android 15 (`v4.5.1`)
+## Capturas frescas verificadas en tablet Android 15 (`v4.6.0`)
+
+### 3/3 STEM autónomo en una misma conversación (`Qwen3.5-0.8B-Q4_K_M`, `508 MB`, sin atajos)
+
+| Matemáticas: `<solve>x^2-5x+6=0</solve>` → `x₁ = 3, x₂ = 2` | Física: `<calc>0.5*10*4^2</calc>` → `80 J` | Química: `<balance>` → `C₃H₈ + 5 O₂ → 3 CO₂ + 4 H₂O` |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/eval_v5/08_08b_mate_quad.png" width="240" alt="Qwen3.5-0.8B resolviendo ecuación cuadrática con solve" /> | <img src="docs/screenshots/eval_v5/06_08b_fisica_ec.png" width="240" alt="Qwen3.5-0.8B calculando energía cinética con calc" /> | <img src="docs/screenshots/eval_v5/07_08b_quimica_bal.png" width="240" alt="Qwen3.5-0.8B balanceando propano con balance" /> |
+
+### Aritmética natural y modelos sin censura
 
 | `0.8B` llamando `<calc>3*12-7</calc>` solo (`29` exacto) | `0.8B` llamando `<calc>sqrt(169)</calc>` solo (`13` exacto) |
 | :---: | :---: |
@@ -54,14 +62,14 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 | **`Qwen3.5-2B-Q4_K_M`** (`unsloth`) | `1,221 MB` | `1,538 MB` | Excelente | Mejor opción general: razona en español en `<think>` y resuelve ecuaciones/biología/química con mayor consistencia. |
 | **`Qwen3.5-2B-Heretic.i1-Q4_K_M`** | `1,227 MB` | `~1,520 MB` | **Muy bueno** | Sin censura y coherente (técnica *Heretic*). En `Pensar OFF` tiende a calcular mentalmente (~50–59 s/turno) sin llamar `<calc>`. |
 | **`Dolphin3.0-Llama3.2-1B-Q4_K_M`** | `770 MB` | **`1,071 MB`** | **Bueno** | Entrenado sin censura (sin *abliteration* rota), rápido y ligero en 4 GB RAM. |
-| **`Qwen3.5-0.8B-Q4_K_M`** | `508 MB` | `~730 MB` | Bueno | Con *few-shot* ChatML (`v4.5.1`), **ahora llama `<calc>` autónomamente** (`3 por 12 menos 7 → calc: 3*12-7 = 29`; `raiz de 169 → calc: sqrt(169) = 13`). Sin *few-shot* fallaba (`1.`). |
+| **`Qwen3.5-0.8B-Q4_K_M`** | `508 MB` | `~730 MB` | Bueno | Con *few-shot* ChatML (`v4.6.0`), **invoca autónomamente `<calc>`, `<balance>` y `<solve>` en la misma conversación**: `x²-5x+6=0 → x₁=3, x₂=2`; energía cinética `10 kg, 4 m/s → 80 J`; propano `C₃H₈ + 5 O₂ → 3 CO₂ + 4 H₂O`; `3 por 12 menos 7 → 29`; `raiz de 169 → 13`. |
 | **`Huihui-Qwen3.5-2B-abliterated`** *(descartado)* | `1,212 MB` | `1,526 MB` | **Roto** | Generó tokens incoherentes multilingües dentro de `<think>` con `llama.cpp`; reemplazado por **Heretic** y **Dolphin 3.0**. |
 
 ---
 
-## Cambios técnicos reales implementados en `v4.5.1`
+## Cambios técnicos reales implementados en `v4.6.0`
 
-1. **Agente 100% puro (sin diccionario ni atajos):** se eliminó `NaturalStemPrecompute.kt`; ahora el LLM interpreta por sí mismo lenguaje natural y faltas de ortografía y decide qué etiqueta de herramienta emitir (`<calc>`, `<balance>`, `<solve>`, `<derive>`, `<integrate>`, `<device_info/>`, `<run_cmd>`, `<generate_image>`).
+1. **Agente Puro STEM en `Qwen3.5-0.8B` (`PromptBuilder.kt`):** se añadieron 3 demostraciones *few-shot* ChatML breves y no relacionadas (energía cinética con `<calc>`, balanceo con `<balance>` y ecuación cuadrática con `<solve>`), logrando que el modelo de `508 MB` resuelva **3/3 materias (Matemáticas, Física y Química)** en la misma conversación sin ningún diccionario ni atajo regex (`NaturalStemPrecompute.kt` eliminado).
 2. **Respuesta garantizada después de herramientas (`MainActivity.kt`):** si tras ejecutar `<calc>` u otra herramienta el LLM devuelve vacío o repite la etiqueta, la app añade el resultado real exacto para no dejar nunca solo la tarjeta `Herramienta ejecutada`.
 3. **Compactación automática de contexto (`PromptBuilder.kt`):** elimina `<think>` y `<tool_trace>` viejos y aplica ventana deslizante (`maxHistoryChars = 900`) para soportar **20+ preguntas seguidas en la misma conversación** sin reiniciar ni desbordar `ctx=1024`.
 4. **Eliminación de fugas `/no_think`:** el motor ya cierra `<think>\n\n</think>\n\n` internamente sin contaminar el mensaje del usuario ni las etiquetas `<calc>`.
