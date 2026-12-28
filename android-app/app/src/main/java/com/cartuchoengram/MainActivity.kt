@@ -195,6 +195,8 @@ fun CartuchoEngramApp() {
     var telemetry by remember { mutableStateOf(TelemetrySnapshot()) }
 
     var localModels by remember { mutableStateOf<List<LocalModelEntry>>(emptyList()) }
+    var localImageModels by remember { mutableStateOf<List<File>>(ImageGenManager.listLocalModels(context)) }
+    var activeImageModelPath by remember { mutableStateOf<String?>(null) }
     var localCartridges by remember { mutableStateOf<List<LocalCartridgeEntry>>(emptyList()) }
     var isKyberosDismissed by remember { mutableStateOf(installer.isKyberosDismissed()) }
     var deviceCaps by remember { mutableStateOf(DeviceProbe.inspect(context)) }
@@ -236,6 +238,7 @@ fun CartuchoEngramApp() {
             )
         }
         localModels = models
+        localImageModels = withContext(Dispatchers.IO) { ImageGenManager.listLocalModels(context) }
         localCartridges = cartridges
         isKyberosDismissed = dismissed
         downloadManager.markActiveModel(modelPath)
@@ -379,7 +382,22 @@ fun CartuchoEngramApp() {
                         file.delete()
                         snackbarHostState.showSnackbar("El archivo seleccionado no es un modelo GGUF válido")
                     } else {
-                        activateModel(file.absolutePath, file.nameWithoutExtension)
+                        val lower = file.name.lowercase()
+                        val isImageGguf = listOf("diffusion", "sd-", "sd_", "sd15", "sd_turbo", "turbo", "flux", "lcm")
+                            .any { it in lower }
+                        if (isImageGguf) {
+                            val target = File(ImageGenManager.modelsDir(context), file.name)
+                            withContext(Dispatchers.IO) {
+                                file.copyTo(target, overwrite = true)
+                                file.delete()
+                            }
+                            activeImageModelPath = target.absolutePath
+                            refreshCatalogsAsync()
+                            showNotice("Modelo de imagen listo: ${target.nameWithoutExtension}")
+                        } else {
+                            activeImageModelPath = null
+                            activateModel(file.absolutePath, file.nameWithoutExtension)
+                        }
                     }
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar("Error al importar: ${err.message}")
@@ -518,7 +536,56 @@ fun CartuchoEngramApp() {
                                 .background(Obsidian),
                         ) {
                             when (tab) {
-                                0 -> ChatScreen(
+                                0 -> if (activeImageModelPath != null) {
+                                    // Automatic UI switch: selected model is an Image model -> show ImageGen UI under same header!
+                                    val imgName = ImageGenManager.CATALOG
+                                        .firstOrNull { File(activeImageModelPath!!).name == it.fileName }?.name
+                                        ?: File(activeImageModelPath!!).nameWithoutExtension
+                                    Column(modifier = Modifier.fillMaxSize().background(Obsidian)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            IconButton(onClick = {
+                                                scope.launch {
+                                                    chatHistoryList = withContext(Dispatchers.IO) { history.listChats() }
+                                                    drawerState.open()
+                                                }
+                                            }, modifier = Modifier.size(40.dp)) {
+                                                Icon(Icons.Rounded.Menu, contentDescription = "Menú", tint = TextMain)
+                                            }
+                                            Column(
+                                                modifier = Modifier.weight(1f).clickable {
+                                                    showModelSelector = true
+                                                    scope.launch { refreshCatalogsAsync() }
+                                                },
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Box(Modifier.size(7.dp).clip(CircleShape).background(Emerald))
+                                                    Text(imgName, color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Text("Imagen · Toca para cambiar", color = TextMuted, fontSize = 11.sp)
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    showModelSelector = true
+                                                    scope.launch { refreshCatalogsAsync() }
+                                                },
+                                                modifier = Modifier.size(40.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.Add, contentDescription = "Agregar modelo", tint = TextMain)
+                                            }
+                                        }
+                                        HorizontalDivider(color = Border, thickness = 0.5.dp)
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ImageGenScreen(
+                                                deviceCaps = deviceCaps,
+                                                onNotify = { msg -> scope.launch { showNotice(msg) } },
+                                            )
+                                        }
+                                    }
+                                } else ChatScreen(
                                     modelName = modelName,
                                     modelPath = modelPath,
                                     modelInfo = modelInfo,
@@ -700,8 +767,29 @@ fun CartuchoEngramApp() {
                                             }
                                         }
                                     },
+                                    onOpenImageStudio = { navigateToTab(4) },
                                     deviceCaps = deviceCaps,
                                 )
+
+                                4 -> Column(modifier = Modifier.fillMaxSize().background(Obsidian)) {
+                                    BackHandler { navigateBackTab() }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        IconButton(onClick = { navigateBackTab() }) {
+                                            Icon(Icons.Rounded.ArrowBack, contentDescription = "Regresar", tint = TextMain)
+                                        }
+                                        Text("Crear imagen", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    HorizontalDivider(color = Border, thickness = 0.5.dp)
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ImageGenScreen(
+                                            deviceCaps = deviceCaps,
+                                            onNotify = { msg -> scope.launch { showNotice(msg) } },
+                                        )
+                                    }
+                                }
 
                                 else -> SettingsScreen(
                                     engineSettings = engineSettings,
@@ -755,15 +843,23 @@ fun CartuchoEngramApp() {
                             if (showModelSelector) {
                                 ModelsSelectorSheet(
                                     models = localModels,
+                                    imageModels = localImageModels,
                                     currentModelPath = modelPath,
+                                    activeImageModelPath = activeImageModelPath,
                                     onModelSelected = { entry ->
                                         showModelSelector = false
+                                        activeImageModelPath = null
                                         scope.launch { activateModel(entry.path, entry.name) }
+                                    },
+                                    onImageModelSelected = { imgFile ->
+                                        showModelSelector = false
+                                        activeImageModelPath = imgFile.absolutePath
+                                        tab = 0
                                     },
                                     onImportLocal = {
                                         ggufPicker.launch(arrayOf("application/octet-stream", "*/*"))
                                     },
-                                    onOpenLibrary = { tab = 2 },
+                                    onOpenLibrary = { navigateToTab(2) },
                                     onDismiss = { showModelSelector = false },
                                 )
                             }
@@ -1398,6 +1494,13 @@ fun ChatScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // Global (+) button inside Chat to switch/import/download models
+            IconButton(
+                onClick = onOpenModelSelector,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Agregar o cambiar modelo", tint = TextMain)
+            }
         }
         HorizontalDivider(color = Border, thickness = 0.5.dp)
 
@@ -1658,7 +1761,7 @@ fun ChatScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Unified crisp composer row (Telegram / WhatsApp style: [+] Imagen | Input | Send)
+        // Ultra-clean composer row (no duplicate Image button — UI adapts to selected model automatically!)
         HorizontalDivider(color = Border, thickness = 0.5.dp)
         Spacer(Modifier.height(8.dp))
         Row(
@@ -1666,16 +1769,6 @@ fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(
-                onClick = { showImageStudio = true },
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(CardSurface),
-            ) {
-                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = "Crear imagen", tint = Cyan, modifier = Modifier.size(20.dp))
-            }
-
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
@@ -2059,8 +2152,15 @@ fun LibraryScreen(
     onImportEngramTree: (Uri) -> Unit,
     onRestoreKyberos: () -> Unit,
     onShareCartridge: (LocalCartridgeEntry) -> Unit,
+    onOpenImageStudio: () -> Unit = {},
     deviceCaps: DeviceCapabilities,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showAddMenu by remember { mutableStateOf(false) }
+    var localSdModels by remember { mutableStateOf(ImageGenManager.listLocalModels(context)) }
+    var sdDownloadingId by remember { mutableStateOf<String?>(null) }
+    var sdProgressLabel by remember { mutableStateOf("") }
     val engramPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) onImportEngramTree(uri)
     }
@@ -2072,9 +2172,10 @@ fun LibraryScreen(
 
     BackHandler { onBack() }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(vertical = 14.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -2295,24 +2396,145 @@ fun LibraryScreen(
 
         item {
             Spacer(Modifier.height(6.dp))
+            Text("Modelos de imagen (offline)", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
+
+        items(ImageGenManager.CATALOG, key = { it.id }) { spec ->
+            val downloaded = localSdModels.firstOrNull { it.name == spec.fileName }
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = CardSurface,
-                border = BorderStroke(1.dp, Border),
+                border = BorderStroke(1.dp, if (downloaded != null) Emerald.copy(alpha = 0.5f) else Border),
             ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Módulos multimodales locales", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(
-                        "• Voz (TTS local): ACTIVO en cada respuesta del Chat (0 MB extra, offline).\n" +
-                            "• Voz neural (TTS-Engram): hoja de ruta con Kokoro-82M / Piper (sherpa-onnx).\n" +
-                            "• Imagen local: hoja de ruta con stable-diffusion.cpp (SD-Turbo Q4_0, ~1.8 GB RAM).",
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(spec.name, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(
+                                if (downloaded != null) "Descargado · ~${spec.sizeMb} MB · Listo para crear imágenes"
+                                else "~${spec.sizeMb} MB · Imagen offline (SD.cpp)",
+                                color = if (downloaded != null) Emerald else TextMuted,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        if (downloaded != null) {
+                            StatusBadge("Listo", Emerald)
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (sdDownloadingId == spec.id) {
+                            Text(sdProgressLabel, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        } else if (downloaded != null) {
+                            Button(
+                                onClick = onOpenImageStudio,
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                            ) {
+                                Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Abrir y generar", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    downloaded.delete()
+                                    localSdModels = ImageGenManager.listLocalModels(context)
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Border),
+                            ) {
+                                Text("Eliminar", color = ErrorRed)
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    sdDownloadingId = spec.id
+                                    sdProgressLabel = "Descargando..."
+                                    scope.launch {
+                                        val res = ImageGenManager.downloadModel(context, spec) { pct, mb, totalMb ->
+                                            sdProgressLabel = "$pct% · $mb / $totalMb MB"
+                                        }
+                                        sdDownloadingId = null
+                                        if (res.isSuccess) {
+                                            localSdModels = ImageGenManager.listLocalModels(context)
+                                        }
+                                    }
+                                },
+                                enabled = sdDownloadingId == null,
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Descargar", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    // Visible Floating Action Button (+) in bottom-right corner
+    FloatingActionButton(
+        onClick = { showAddMenu = true },
+        containerColor = Cyan,
+        contentColor = Obsidian,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 18.dp, bottom = 18.dp),
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = "Importar o descargar modelo")
+    }
+
+    if (showAddMenu) {
+        AlertDialog(
+            onDismissRequest = { showAddMenu = false },
+            containerColor = CardSurface,
+            title = { Text("Agregar modelo", color = TextMain, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            showAddMenu = false
+                            onImportLocalGguf()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                    ) {
+                        Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Importar archivo .gguf", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showAddMenu = false
+                            onOpenImageStudio()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, Border),
+                    ) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, tint = TextMain, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Ir a Crear imagen", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showAddMenu = false }) {
+                    Text("Cerrar", color = TextMuted)
+                }
+            },
+        )
+    }
     }
 }
 
