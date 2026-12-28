@@ -1,6 +1,6 @@
 # Cartucho IA — IA Local Offline + Agente Puro + TF-Engram
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.6.1-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.6.1)
+[![Release](https://img.shields.io/badge/Android%20APK-v4.7.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.0)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-94-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
 
@@ -27,15 +27,21 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v4.6.1](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.6.1-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.6.1/app-debug.apk)
+[![Descargar APK v4.7.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.7.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.0/app-debug.apk)
 
-- **Release:** [Cartucho IA v4.6.1 — Respuestas completas (512 tok), Química exacta sin alucinaciones y capturas limpias](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.6.1)
-- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.6.1/app-debug.apk>
+- **Release:** [Cartucho IA v4.7.0 — Buscador Hugging Face GGUF + Niveles de Razonamiento + Modelos Sin Censura](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.0)
+- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.0/app-debug.apk>
 - **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
 
 ---
 
-## Capturas frescas verificadas en tablet Android 15 (`v4.6.1`, sin teclado ni texto cortado)
+## Capturas frescas verificadas en tablet Android 15 (`v4.7.0`, sin teclado ni texto cortado)
+
+### Selector de modelos (`+`) con niveles de razonamiento y buscador de Hugging Face
+
+| Botón `+` expandido + **Buscar en Hugging Face** | `0.8B` llamando `<calc>sqrt(169)</calc>` (`13` exacto) |
+| :---: | :---: |
+| <img src="docs/screenshots/eval_v5/09_plus_selector_sheet.png" width="260" alt="Selector de modelos con niveles de razonamiento y buscador Hugging Face" /> | <img src="docs/screenshots/eval_v5/05_08b_fewshot_rais.png" width="260" alt="Qwen3.5-0.8B llamando calc sqrt(169) sin teclado" /> |
 
 ### 3/3 STEM autónomo en una misma conversación (`Qwen3.5-0.8B-Q4_K_M`, `508 MB`, sin atajos)
 
@@ -43,11 +49,11 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/eval_v5/08_08b_mate_quad.png" width="240" alt="Qwen3.5-0.8B resolviendo ecuación cuadrática completa con solve" /> | <img src="docs/screenshots/eval_v5/06_08b_fisica_ec.png" width="240" alt="Qwen3.5-0.8B calculando energía cinética completa con calc" /> | <img src="docs/screenshots/eval_v5/07_08b_quimica_bal.png" width="240" alt="Qwen3.5-0.8B balanceando propano completo con balance" /> |
 
-### Aritmética natural y modelos sin censura
+### Modelos sin censura probados
 
-| `0.8B` llamando `<calc>sqrt(169)</calc>` (`13` exacto) + caso honesto `3/12-7` | `Dolphin3.0-Llama3.2-1B` sin censura (`1,071 MB` PSS) | `Qwen3.5-2B-Heretic` sin censura (español coherente) |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/eval_v5/05_08b_fewshot_rais.png" width="240" alt="Qwen3.5-0.8B llamando calc sqrt(169) sin teclado" /> | <img src="docs/screenshots/eval_v5/03_dolphin30_smoke.png" width="240" alt="Prueba Dolphin3.0 en español" /> | <img src="docs/screenshots/eval_v5/smoke_heretic.png" width="240" alt="Prueba Qwen3.5-2B-Heretic en español" /> |
+| `Dolphin3.0-Llama3.2-1B` sin censura (`1,071 MB` PSS) | `Qwen3.5-2B-Heretic` sin censura (español coherente) |
+| :---: | :---: |
+| <img src="docs/screenshots/eval_v5/03_dolphin30_smoke.png" width="260" alt="Prueba Dolphin3.0 en español" /> | <img src="docs/screenshots/eval_v5/smoke_heretic.png" width="260" alt="Prueba Qwen3.5-2B-Heretic en español" /> |
 
 ---
 
@@ -63,12 +69,12 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 ---
 
-## Cambios técnicos reales implementados en `v4.6.1`
+## Cambios técnicos reales implementados en `v4.7.0`
 
-1. **Respuestas completas sin recortes (`EngineSettings.kt`, `MainActivity.kt`):** se subió `maxTokens` por defecto de `256` a **`512`** y el piso de seguimiento tras herramientas de `320` a **`448–512`**, evitando cortes a mitad de fórmula.
-2. **Explicación exacta en Química/Física/Matemáticas (`MainActivity.kt`):** el paso 2 tras herramientas ahora usa **`temperature = 0.1f`** y un prompt estricto que prohíbe contradecir los coeficientes devueltos por la herramienta (eliminando la alucinación `?O₂` en Química).
-3. **Tarjetas de herramienta limpias y enrutamiento estricto (`MainActivity.kt`, `AgentRouter.kt`):** se eliminan `**` y `` ` `` crudos dentro de `Herramienta ejecutada`, y se especifica que `<derive>`/`<integrate>` son **solo** cuando se piden explícitamente derivada o integral (y `<solve>` para ecuaciones con `=`).
-4. **Agente Puro STEM en `Qwen3.5-0.8B` (`PromptBuilder.kt`):** 3 demostraciones *few-shot* ChatML breves permiten resolver **3/3 materias** en la misma conversación sin diccionarios ni atajos regex (`NaturalStemPrecompute.kt` eliminado).
+1. **Buscador de modelos GGUF en Hugging Face (`HuggingFaceSearchDialog.kt`, `ModelDownloadManager.kt`):** integrado al botón **`+`** y a la biblioteca de modelos (estilo PocketPal AI). Busca repos reales (`huggingface.co/api/models`), lista archivos `.gguf` con tamaño exacto en MB (destacando `Q4_K_M`/`Q4_K_S`), descarga con barra de progreso, verifica la cabecera `GGUF` e importa automáticamente.
+2. **Niveles de razonamiento y etiquetas claras (`ModelsSelectorSheet.kt`, `MainActivity.kt`):** cada modelo muestra si es **Normal**, **Sin censura** (`Heretic`, `Dolphin 3.0`) o **Rápido**, y su nivel de **Razonamiento (`Alto / Medio / Básico`)**.
+3. **Pantalla inicial con modelos seleccionados + aviso Imágenes Beta (`MainActivity.kt`):** al abrir la app por primera vez puedes elegir directamente entre `Qwen3.5-2B` (más razonamiento), `Qwen3.5-2B-Heretic` (sin censura), `Qwen3.5-0.8B` (rápido) o `Dolphin-3.0`, con una nota clara indicando que **Cartucho IA también genera imágenes (Beta)** descargables después del LLM.
+4. **Respuestas completas sin recortes (`EngineSettings.kt`, `MainActivity.kt`):** `maxTokens = 512` por defecto y `temperature = 0.1f` en el seguimiento tras herramientas para respuestas exactas y sin cortes.
 2. **Respuesta garantizada después de herramientas (`MainActivity.kt`):** si tras ejecutar `<calc>` u otra herramienta el LLM devuelve vacío o repite la etiqueta, la app añade el resultado real exacto para no dejar nunca solo la tarjeta `Herramienta ejecutada`.
 3. **Compactación automática de contexto (`PromptBuilder.kt`):** elimina `<think>` y `<tool_trace>` viejos y aplica ventana deslizante (`maxHistoryChars = 900`) para soportar **20+ preguntas seguidas en la misma conversación** sin reiniciar ni desbordar `ctx=1024`.
 4. **Eliminación de fugas `/no_think`:** el motor ya cierra `<think>\n\n</think>\n\n` internamente sin contaminar el mensaje del usuario ni las etiquetas `<calc>`.
