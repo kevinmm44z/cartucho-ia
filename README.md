@@ -35,9 +35,9 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 - **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.8.1/app-debug.apk>
 - **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
 - **Videos reales grabados en tablet Android 15 (sin modelos precargados):**
+  - [**▶ VIDEO COMPLETO (`5m 27s`, `2.5 MB`): Splash → Términos STEM → Descarga real Heretic → Paso 3 Imágenes Beta (`Omitir` arriba) → Cargando motor → Chat en vivo**](docs/screenshots/eval_v5/cartucho_ia_flujo_completo_v481.mp4)
   - [**▶ Descarga real Heretic Parte 1 (`0% → 31%`, `11 MB`)**](docs/screenshots/eval_v5/heretic_full_real_0_to_100.mp4)
   - [**▶ Descarga real Heretic Parte 2 (`90% → 100% → Paso 3 Imágenes Beta`, `3.5 MB`)**](docs/screenshots/eval_v5/heretic_finish_to_paso3.mp4)
-  - [**▶ Flujo completo de tutorial (`onboarding_v480.mp4`)**](docs/screenshots/eval_v5/onboarding_v480.mp4)
 
 ---
 
