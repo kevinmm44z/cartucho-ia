@@ -1,10 +1,25 @@
 # Cartucho IA — IA Local Offline + Agente Puro + TF-Engram
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.4.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.4.0)
+[![Release](https://img.shields.io/badge/Android%20APK-v4.5.1-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.5.1)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-94-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
 
-**Cartucho IA** es una aplicación Android **100% offline** para ejecutar modelos locales GGUF (`llama.cpp` nativo C++, `arm64-v8a` + `armeabi-v7a`), modelos sin censura (*Heretic* y *Dolphin 3.0*), generación local de imágenes (`stable-diffusion.cpp`) y cartuchos de conocimiento **TF-Engram** (`.engram`), junto con un **Agente Local Puro** (sin diccionarios ni atajos pregrabados): el propio LLM interpreta español coloquial y decide si invocar `<calc>`, `<balance>`, `<solve>`, `<derive>`, `<integrate>`, `<device_info/>`, `<run_cmd>` o `<generate_image>`.
+**Cartucho IA** es un proyecto abierto que investiga **cómo darle más conocimiento y capacidad a una IA pequeña que corre 100% en local en un teléfono** (sin internet ni servidores), mediante **cartuchos de memoria externa (`.engram`)** y herramientas exactas que el propio modelo aprende a invocar en modo agente.
+
+## ¿Por qué usar cartuchos en lugar de un *system prompt* gigante?
+
+Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una ventana de contexto corta (`1024` tokens) y poca capacidad en sus pesos. Meter toda la documentación, fórmulas y reglas en un *system prompt* estático tiene problemas graves:
+- **Desperdicia tokens y hace más lenta la inferencia** en cada pregunta.
+- **Satura la atención** del modelo pequeño y hace que olvide instrucciones o alucine.
+- **No escala** cuando quieres guardar manuales completos o múltiples áreas (Matemáticas, Física, Química, Biología, comandos Android).
+
+### Cómo lo logra Cartucho IA (`.engram` / TF-Engram)
+1. **Conocimiento fuera de los pesos del modelo:** el archivo `.engram` vive en almacenamiento interno del teléfono (SSD/flash) y se actualiza sin reentrenar la red neuronal.
+2. **Recuperación selectiva en microsegundos (`Flash-Engram`):** solo inyecta los fragmentos relevantes para la pregunta actual, manteniendo el contexto limpio y rápido.
+3. **Pista experimental de inyección residual (`TF-Engram`, [arXiv:2607.07388](https://arxiv.org/abs/2607.07388)):** suma vectores residuales $m_t = h_{ctx}[t] - h_{base}[t]$ controlados por una compuerta coseno ($h'_t = h_t + g_t \cdot m_t$), añadiendo memoria con **0 tokens extra de texto documental** dentro del prompt.
+4. **Agente puro con herramientas exactas:** con demostraciones breves *few-shot* en ChatML, incluso un modelo de `0.8B` aprende a delegar cuentas y consultas reales a `<calc>`, `<balance>`, `<solve>`, `<derive>`, `<integrate>`, `<device_info/>` y `<run_cmd>` en lugar de equivocarse en aritmética mental.
+
+---
 
 > **100% honestidad científica:** todas las capturas y cifras de este README fueron obtenidas en vivo en una tablet física **Android 15 (`TCL 9185W / Diana_TMO`, `3.75 GB` RAM, 8 núcleos `arm64-v8a`)**. Se retiraron las capturas anteriores y solo se conservan las capturas nuevas verificadas de esta corrida.
 
@@ -12,19 +27,19 @@
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v4.4.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.4.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.4.0/app-debug.apk)
+[![Descargar APK v4.5.1](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.5.1-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.5.1/app-debug.apk)
 
-- **Release:** [Cartucho IA v4.4.0 — Agente Puro + Modelos Heretic / Dolphin 3.0 + Compactación 20+ turnos](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.4.0)
-- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.4.0/app-debug.apk>
+- **Release:** [Cartucho IA v4.5.1 — Agente Puro + Modelos Heretic / Dolphin 3.0 + Compactación 20+ turnos](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.5.1)
+- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.5.1/app-debug.apk>
 - **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
 
 ---
 
-## Capturas frescas verificadas en tablet Android 15 (`v4.4.0`)
+## Capturas frescas verificadas en tablet Android 15 (`v4.5.1`)
 
-| Chat listo (`Qwen3.5-0.8B-Q4_K_M`) | Prueba real `3 por 12 menos 7` (`0.8B`) |
+| `0.8B` llamando `<calc>3*12-7</calc>` solo (`29` exacto) | `0.8B` llamando `<calc>sqrt(169)</calc>` solo (`13` exacto) |
 | :---: | :---: |
-| <img src="docs/screenshots/eval_v5/00_08b_ready.png" width="280" alt="Chat listo Qwen3.5-0.8B" /> | <img src="docs/screenshots/eval_v5/01_08b_mul_sub.png" width="280" alt="Prueba 3 por 12 menos 7" /> |
+| <img src="docs/screenshots/eval_v5/04_08b_fewshot_calc.png" width="280" alt="Qwen3.5-0.8B llamando calc 3*12-7" /> | <img src="docs/screenshots/eval_v5/05_08b_fewshot_rais.png" width="280" alt="Qwen3.5-0.8B llamando calc sqrt(169)" /> |
 
 | `Dolphin3.0-Llama3.2-1B` sin censura (`1,071 MB` PSS) | `Qwen3.5-2B-Heretic` sin censura (español coherente) |
 | :---: | :---: |
@@ -39,12 +54,12 @@
 | **`Qwen3.5-2B-Q4_K_M`** (`unsloth`) | `1,221 MB` | `1,538 MB` | Excelente | Mejor opción general: razona en español en `<think>` y resuelve ecuaciones/biología/química con mayor consistencia. |
 | **`Qwen3.5-2B-Heretic.i1-Q4_K_M`** | `1,227 MB` | `~1,520 MB` | **Muy bueno** | Sin censura y coherente (técnica *Heretic*). En `Pensar OFF` tiende a calcular mentalmente (~50–59 s/turno) sin llamar `<calc>`. |
 | **`Dolphin3.0-Llama3.2-1B-Q4_K_M`** | `770 MB` | **`1,071 MB`** | **Bueno** | Entrenado sin censura (sin *abliteration* rota), rápido y ligero en 4 GB RAM. |
-| **`Qwen3.5-0.8B-Q4_K_M`** | `508 MB` | `~730 MB` | Bueno | Muy rápido; acierta raíces/faltas simples (`vcual es la raiz de 169 → 13`), pero falla aritmética mental si no llama `<calc>` (`3×12-7`: escribió `36-7=29` y aun así concluyó `"1."`). |
+| **`Qwen3.5-0.8B-Q4_K_M`** | `508 MB` | `~730 MB` | Bueno | Con *few-shot* ChatML (`v4.5.1`), **ahora llama `<calc>` autónomamente** (`3 por 12 menos 7 → calc: 3*12-7 = 29`; `raiz de 169 → calc: sqrt(169) = 13`). Sin *few-shot* fallaba (`1.`). |
 | **`Huihui-Qwen3.5-2B-abliterated`** *(descartado)* | `1,212 MB` | `1,526 MB` | **Roto** | Generó tokens incoherentes multilingües dentro de `<think>` con `llama.cpp`; reemplazado por **Heretic** y **Dolphin 3.0**. |
 
 ---
 
-## Cambios técnicos reales implementados en `v4.4.0`
+## Cambios técnicos reales implementados en `v4.5.1`
 
 1. **Agente 100% puro (sin diccionario ni atajos):** se eliminó `NaturalStemPrecompute.kt`; ahora el LLM interpreta por sí mismo lenguaje natural y faltas de ortografía y decide qué etiqueta de herramienta emitir (`<calc>`, `<balance>`, `<solve>`, `<derive>`, `<integrate>`, `<device_info/>`, `<run_cmd>`, `<generate_image>`).
 2. **Respuesta garantizada después de herramientas (`MainActivity.kt`):** si tras ejecutar `<calc>` u otra herramienta el LLM devuelve vacío o repite la etiqueta, la app añade el resultado real exacto para no dejar nunca solo la tarjeta `Herramienta ejecutada`.
