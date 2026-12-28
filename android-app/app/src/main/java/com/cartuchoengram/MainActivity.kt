@@ -160,6 +160,26 @@ fun CartuchoEngramApp() {
 
     var screen by remember { mutableStateOf(if (firstRun.acceptedTerms()) "main" else "terms") }
     var tab by remember { mutableStateOf(0) }
+    val tabBackStack = remember { mutableStateListOf<Int>() }
+
+    fun navigateToTab(target: Int, resetStack: Boolean = false) {
+        if (target == tab) return
+        if (resetStack) {
+            tabBackStack.clear()
+            if (target != 0) tabBackStack.add(0)
+        } else {
+            tabBackStack.add(tab)
+        }
+        tab = target
+    }
+
+    fun navigateBackTab() {
+        if (tabBackStack.isNotEmpty()) {
+            tab = tabBackStack.removeAt(tabBackStack.lastIndex)
+        } else {
+            tab = 0
+        }
+    }
 
     var engineSettings by remember { mutableStateOf(firstRun.loadEngineSettings()) }
     var modelName by remember { mutableStateOf("Sin modelo cargado") }
@@ -448,7 +468,7 @@ fun CartuchoEngramApp() {
                                     }
                                 },
                                 onOpenLibrary = {
-                                    tab = 2
+                                    navigateToTab(2)
                                     scope.launch {
                                         drawerState.close()
                                         refreshCatalogsAsync()
@@ -456,7 +476,7 @@ fun CartuchoEngramApp() {
                                     }
                                 },
                                 onOpenForge = {
-                                    tab = 1
+                                    navigateToTab(1)
                                     scope.launch { drawerState.close() }
                                 },
                             )
@@ -480,7 +500,7 @@ fun CartuchoEngramApp() {
                             CleanBottomBar(
                                 selectedTab = tab,
                                 onSelectTab = { newTab ->
-                                    tab = newTab
+                                    navigateToTab(newTab, resetStack = true)
                                     if (newTab == 2) {
                                         scope.launch {
                                             refreshCatalogsAsync()
@@ -566,8 +586,8 @@ fun CartuchoEngramApp() {
                                     modelName = modelName,
                                     modelPath = modelPath,
                                     modelInfo = modelInfo,
-                                    onBack = { tab = 0 },
-                                    onOpenLibrary = { tab = 2 },
+                                    onBack = { navigateBackTab() },
+                                    onOpenLibrary = { navigateToTab(2) },
                                     onCartuchoReady = { dir, name ->
                                         scope.launch {
                                             activateCartridge(dir, name)
@@ -576,7 +596,7 @@ fun CartuchoEngramApp() {
                                 )
 
                                 2 -> LibraryScreen(
-                                    onBack = { tab = 0 },
+                                    onBack = { navigateBackTab() },
                                     downloadManager = downloadManager,
                                     localModels = localModels,
                                     localCartridges = localCartridges,
@@ -694,20 +714,20 @@ fun CartuchoEngramApp() {
                                             scope.launch { activateModel(currentPath, modelName, newSettings) }
                                         }
                                     },
-                                    onClose = { tab = 0 },
+                                    onClose = { navigateBackTab() },
                                     showTokenMonitor = showTokenMonitor,
                                     onTokenMonitorChanged = {
                                         showTokenMonitor = it
                                         firstRun.saveShowTokenMonitor(it)
                                     },
                                     onOpenLibrary = {
-                                        tab = 2
+                                        navigateToTab(2)
                                         scope.launch {
                                             refreshCatalogsAsync()
                                             refreshNativeStateAsync()
                                         }
                                     },
-                                    onOpenForge = { tab = 1 },
+                                    onOpenForge = { navigateToTab(1) },
                                 )
                             }
 

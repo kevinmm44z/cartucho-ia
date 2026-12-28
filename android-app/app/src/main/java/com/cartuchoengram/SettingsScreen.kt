@@ -104,7 +104,7 @@ fun SettingsScreen(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Modelos y cartuchos", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                    Text("Descargar modelos o activar memorias .engram", color = TextMuted, fontSize = 12.sp)
+                                    Text("Descargar o cambiar tu asistente", color = TextMuted, fontSize = 12.sp)
                                 }
                                 Text("Abrir", color = TextMuted, fontSize = 12.sp)
                             }
@@ -122,8 +122,8 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("Crear cartucho (Forja)", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                    Text("Convierte PDF, TXT o MD en memoria offline", color = TextMuted, fontSize = 12.sp)
+                                    Text("Crear cartucho", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text("Añade tus propios PDF o textos", color = TextMuted, fontSize = 12.sp)
                                 }
                                 Text("Abrir", color = TextMuted, fontSize = 12.sp)
                             }
@@ -139,7 +139,7 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, Border),
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("System-Engram (Rol del asistente)", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    Text("Forma de responder", color = TextMain, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -183,7 +183,7 @@ fun SettingsScreen(
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Temperatura", color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text("Creatividad", color = TextMain, fontWeight = FontWeight.SemiBold)
                         Text(String.format("%.2f", temperature), color = Cyan, fontWeight = FontWeight.Bold)
                     }
                     Slider(
@@ -197,7 +197,7 @@ fun SettingsScreen(
                         ),
                     )
                     Text(
-                        text = "0.0 = determinista (ideal para hechos exactos) · mayor = más creativo",
+                        text = "Izquierda: respuestas más exactas · Derecha: más creativas",
                         color = TextMuted,
                         fontSize = 12.sp,
                     )
@@ -211,7 +211,7 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, Border),
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Ventana de contexto (n_ctx)", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    Text("Memoria de conversación", color = TextMain, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -220,10 +220,16 @@ fun SettingsScreen(
                     ) {
                         EngramNative.SUPPORTED_CTX.forEach { ctxOption ->
                             val selected = nCtx == ctxOption
+                            val friendlyLabel = when (ctxOption) {
+                                512 -> "Corta"
+                                1024 -> "Normal"
+                                2048 -> "Larga"
+                                else -> "Muy larga"
+                            }
                             FilterChip(
                                 selected = selected,
                                 onClick = { nCtx = ctxOption },
-                                label = { Text("$ctxOption tok") },
+                                label = { Text(friendlyLabel) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = Cyan.copy(alpha = 0.18f),
                                     selectedLabelColor = Cyan,
@@ -240,7 +246,7 @@ fun SettingsScreen(
                         }
                     }
                     Text(
-                        text = "Cambiar n_ctx recarga el modelo activo automáticamente al guardar.",
+                        text = "Si el teléfono tiene poca memoria RAM, usa «Corta» o «Normal».",
                         color = TextMuted,
                         fontSize = 12.sp,
                     )
@@ -255,7 +261,7 @@ fun SettingsScreen(
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Tokens máximos por respuesta", color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text("Largo máximo de respuesta", color = TextMain, fontWeight = FontWeight.SemiBold)
                         Text("$maxTokens", color = Cyan, fontWeight = FontWeight.Bold)
                     }
                     Slider(
@@ -279,7 +285,7 @@ fun SettingsScreen(
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Hilos de CPU", color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text("Velocidad (núcleos CPU)", color = TextMain, fontWeight = FontWeight.SemiBold)
                         Text("$nThreads / $maxThreads", color = Cyan, fontWeight = FontWeight.Bold)
                     }
                     Slider(
@@ -308,12 +314,12 @@ fun SettingsScreen(
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = if (enableThinking) "Razonamiento: Activo (tiempo real)" else "Razonamiento: No razonar (predeterminado)",
+                            text = if (enableThinking) "Mostrar cómo piensa: Activado" else "Mostrar cómo piensa: Apagado",
                             color = TextMain,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "Muestra el bloque <think> en vivo en modelos compatibles como Qwen3.5.",
+                            "Permite ver el razonamiento paso a paso antes de responder.",
                             color = TextMuted,
                             fontSize = 12.sp,
                         )
@@ -343,9 +349,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Monitor de telemetría y cartucho", color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text("Datos técnicos en el chat", color = TextMain, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Muestra tok/s, contexto, hits Flash y compuerta g_t en el chat.",
+                            "Muestra velocidad, memoria y estado del cartucho.",
                             color = TextMuted,
                             fontSize = 12.sp,
                         )
