@@ -2,13 +2,15 @@
 
 **Language:** [Español](README.md) | **English**
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.8.1-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.8.1)
+[![Release](https://img.shields.io/badge/Android%20APK-v4.9.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.9.0)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#automated-unit-tests-94-tests)
 [![License](https://img.shields.io/badge/License-MIT-00E676)](LICENSE)
 
 <p align="center">
-  <img src="docs/screenshots/eval_v5/demo_preview.gif" width="270" alt="Real tablet demo GIF of Cartucho IA onboarding, Hugging Face download, and local chat" />
+  <img src="docs/screenshots/eval_v5/demo_preview.gif" width="680" alt="Cartucho IA demo: giant system prompt problem, autonomous 3/3 STEM agent, Hugging Face GGUF search & 10 languages" />
 </p>
+
+> **10 Languages Built-In (instant switch, no restart):** Español · English · Português · Français · Deutsch · Italiano · 中文 · 日本語 · العربية · हिन्दी
 
 **Cartucho IA** is an open-source research project exploring **how to give small on-device LLMs more knowledge and exact capabilities** (100% offline on Android 7–16, zero cloud servers) using **portable external `.engram` memory cartridges** and **pure agent tool-calling**.
 
@@ -27,8 +29,8 @@ With **`.engram` / TF-Engram**, knowledge lives on device Flash storage, only re
 
 ## Direct Download (Android 7.0 – 16)
 
-- **Latest Release:** [Cartucho IA v4.8.1](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.8.1)
-- **Direct APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.8.1/app-debug.apk>
+- **Latest Release:** [Cartucho IA v4.9.0](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.9.0)
+- **Direct APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.9.0/app-debug.apk>
 - **Landing Page:** <https://kevinmm44z.github.io/cartucho-ia/>
 - **Full Real Hardware Video (`5m 24s`, `2.4 MB`):** [cartucho_ia_flujo_completo_v481.mp4](docs/screenshots/eval_v5/cartucho_ia_flujo_completo_v481.mp4)
 
