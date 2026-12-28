@@ -3,6 +3,7 @@ package com.cartuchoengram
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -38,6 +39,8 @@ fun SettingsScreen(
     onClose: () -> Unit,
     showTokenMonitor: Boolean,
     onTokenMonitorChanged: (Boolean) -> Unit,
+    onOpenLibrary: (() -> Unit)? = null,
+    onOpenForge: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onClose)
 
@@ -79,6 +82,53 @@ fun SettingsScreen(
                 )
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = TextMuted)
+                }
+            }
+
+            // Tools moved cleanly out of the bottom bar (ChatGPT / Claude / WeChat pattern)
+            if (onOpenLibrary != null || onOpenForge != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, Border),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (onOpenLibrary != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenLibrary() }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Modelos y cartuchos", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text("Descargar modelos o activar memorias .engram", color = TextMuted, fontSize = 12.sp)
+                                }
+                                Text("Abrir", color = TextMuted, fontSize = 12.sp)
+                            }
+                        }
+                        if (onOpenLibrary != null && onOpenForge != null) {
+                            HorizontalDivider(color = Border, thickness = 0.5.dp)
+                        }
+                        if (onOpenForge != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenForge() }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Crear cartucho (Forja)", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text("Convierte PDF, TXT o MD en memoria offline", color = TextMuted, fontSize = 12.sp)
+                                }
+                                Text("Abrir", color = TextMuted, fontSize = 12.sp)
+                            }
+                        }
+                    }
                 }
             }
 

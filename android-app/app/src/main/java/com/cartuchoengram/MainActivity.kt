@@ -445,6 +445,18 @@ fun CartuchoEngramApp() {
                                         }
                                     }
                                 },
+                                onOpenLibrary = {
+                                    tab = 2
+                                    scope.launch {
+                                        drawerState.close()
+                                        refreshCatalogsAsync()
+                                        refreshNativeStateAsync()
+                                    }
+                                },
+                                onOpenForge = {
+                                    tab = 1
+                                    scope.launch { drawerState.close() }
+                                },
                             )
                         }
                     },
@@ -684,6 +696,14 @@ fun CartuchoEngramApp() {
                                         showTokenMonitor = it
                                         firstRun.saveShowTokenMonitor(it)
                                     },
+                                    onOpenLibrary = {
+                                        tab = 2
+                                        scope.launch {
+                                            refreshCatalogsAsync()
+                                            refreshNativeStateAsync()
+                                        }
+                                    },
+                                    onOpenForge = { tab = 1 },
                                 )
                             }
 
@@ -779,10 +799,10 @@ private fun CleanBottomBar(
 ) {
     val barBg = Color(0xFF161618)
     val inactive = Color(0xFF8E8E93)
+    // Only the 2 essential primary destinations (ChatGPT / Claude / Signal style).
+    // Biblioteca & Forja live cleanly inside Menu (☰) and Ajustes.
     val items = listOf(
         Triple(0, "Chat", if (selectedTab == 0) Icons.Rounded.ChatBubble else Icons.Rounded.ChatBubbleOutline),
-        Triple(1, "Forja", Icons.Rounded.AutoAwesome),
-        Triple(2, "Biblioteca", Icons.Rounded.FolderOpen),
         Triple(3, "Ajustes", Icons.Rounded.Settings),
     )
 
@@ -796,7 +816,7 @@ private fun CleanBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp),
+                .height(58.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEach { (idx, label, icon) ->
@@ -812,7 +832,7 @@ private fun CleanBottomBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(24.dp)
+                            .width(28.dp)
                             .height(2.dp)
                             .background(if (isSelected) TextMain else Color.Transparent),
                     )
@@ -823,7 +843,7 @@ private fun CleanBottomBar(
                         tint = tint,
                         modifier = Modifier.size(22.dp),
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = label,
                         color = tint,
@@ -1009,6 +1029,8 @@ fun HistoryDrawer(
     onChatSelected: (ChatEntry) -> Unit,
     onNewChat: () -> Unit,
     onDeleteChat: (String) -> Unit,
+    onOpenLibrary: () -> Unit = {},
+    onOpenForge: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -1028,12 +1050,28 @@ fun HistoryDrawer(
             Button(
                 onClick = onNewChat,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Nuevo chat", fontWeight = FontWeight.Bold)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onOpenLibrary() }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+                Text("Modelos y cartuchos", color = TextMain, fontSize = 14.sp)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onOpenForge() }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+                Text("Crear cartucho (Forja)", color = TextMain, fontSize = 14.sp)
             }
         }
         HorizontalDivider(color = Border)

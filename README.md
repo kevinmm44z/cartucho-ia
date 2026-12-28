@@ -10,11 +10,11 @@
 
 ## 📲 Descarga directa (Android 10–16, `arm64-v8a`)
 
-[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v1.3.0-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.3.0/app-debug.apk)
+[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v1.3.1-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.3.1/app-debug.apk)
 
-**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.3.0/app-debug.apk>
+**Enlace directo:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v1.3.1/app-debug.apk>
 
-- Release: [Cartucho IA v1.3.0 (Diseño Universal Carbón WCAG AAA + Barra Plana)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v1.3.0)
+- Release: [Cartucho IA v1.3.1 (Solo Chat & Ajustes abajo + Carbón WCAG AAA)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v1.3.1)
 - Página de descarga web: <https://kevinmm44z.github.io/cartucho-ia/> (`docs/index.html`)
 - Experimento Android 4.x (API 14–20): [`legacy-android4/README.md`](legacy-android4/README.md) (`llama2.c` ARMv7 estático).
 - Tamaño: **~41 MB** (APK universal `arm64-v8a` + `armeabi-v7a` 32-bit, **Android 7.0 – 16**). Verificado en teléfono real Android 15 (`9185W`, `3.75 GB` RAM): **`10.0 tok/s`**, **`730 MB` PSS**, respuesta exacta **`312 vatios`**, Swap Lab **`P50 = 30 µs` / `65.0%` hit-rate**.
