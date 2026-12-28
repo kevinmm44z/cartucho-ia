@@ -140,7 +140,7 @@ class ModelDownloadManager(private val context: Context) {
                 connectTimeout = 20_000
                 readTimeout = 45_000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "CartuchoIA-Android/0.5.0")
+                setRequestProperty("User-Agent", "CartuchoIA-Android/1.0.1")
                 setRequestProperty("Accept", "*/*")
             }
             val code = conn.responseCode

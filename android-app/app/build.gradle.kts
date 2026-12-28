@@ -6,13 +6,14 @@ plugins {
 android {
     namespace = "com.cartuchoengram"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.cartuchoengram"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.0.0"
+        versionCode = 14
+        versionName = "1.0.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

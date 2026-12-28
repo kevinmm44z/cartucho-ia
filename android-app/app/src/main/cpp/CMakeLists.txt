@@ -29,8 +29,7 @@ set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
   llama_cpp
-  GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
-  GIT_TAG v1.1.1
+  URL https://github.com/ggml-org/llama.cpp/archive/refs/tags/v1.1.1.tar.gz
 )
 FetchContent_MakeAvailable(llama_cpp)
 

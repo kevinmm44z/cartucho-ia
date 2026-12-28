@@ -27,10 +27,10 @@ static bool eval_callback(ggml_tensor* tensor, bool ask, void* user_data);
 
 static void android_llama_log(enum ggml_log_level level, const char* text, void* user_data) {
     (void)user_data;
-    if (!text) return;
-    if (level >= GGML_LOG_LEVEL_ERROR) {
+    if (!text || text[0] == '\0') return;
+    if (level == GGML_LOG_LEVEL_ERROR) {
         LOGE("%s", text);
-    } else if (level >= GGML_LOG_LEVEL_WARN) {
+    } else if (level == GGML_LOG_LEVEL_WARN) {
         LOGI("%s", text);
     }
 }
@@ -163,10 +163,12 @@ bool LLamaEngine::loadModel(const std::string& path, int nThreads, int ctxSize) 
             ctx_params.n_threads = safe_threads;
             ctx_params.n_threads_batch = safe_threads;
             ctx_params.embeddings = false;
-            ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+            ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+            ctx_params.type_k = GGML_TYPE_F16;
+            ctx_params.type_v = GGML_TYPE_F16;
             ctx_params.no_perf = true;
-            ctx_params.cb_eval = eval_callback;
-            ctx_params.cb_eval_user_data = this;
+            ctx_params.cb_eval = nullptr;
+            ctx_params.cb_eval_user_data = nullptr;
 
             context_ = llama_init_from_model(model_, ctx_params);
             if (context_) {
@@ -407,12 +409,15 @@ bool LLamaEngine::generateStream(const std::string& prompt,
 
         int32_t est = static_cast<int32_t>(effective_prompt.size()) + 64;
         std::vector<llama_token> prompt_tokens(est);
+        // Disable add_special when prompt already starts with ChatML special token (<|im_start|>)
+        const bool already_templated = effective_prompt.find("<|im_start|>") != std::string::npos ||
+                                       effective_prompt.find("<|start_header_id|>") != std::string::npos;
         int n = llama_tokenize(vocab, effective_prompt.c_str(), static_cast<int32_t>(effective_prompt.size()),
-                               prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), true, true);
+                               prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), !already_templated, true);
         if (n < 0) {
             prompt_tokens.resize(static_cast<size_t>(-n) + 8);
             n = llama_tokenize(vocab, effective_prompt.c_str(), static_cast<int32_t>(effective_prompt.size()),
-                               prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), true, true);
+                               prompt_tokens.data(), static_cast<int32_t>(prompt_tokens.size()), !already_templated, true);
         }
         if (n <= 0) {
             event_callback("ERROR: Falló la tokenización del prompt");
@@ -428,6 +433,12 @@ bool LLamaEngine::generateStream(const std::string& prompt,
         }
 
         current_ids_.assign(prompt_tokens.begin(), prompt_tokens.end());
+        LOGI("Prefill prompt_tokens=%zu (first=%d, last=%d, thinking=%d, cart=%d)",
+             prompt_tokens.size(),
+             prompt_tokens.empty() ? -1 : prompt_tokens.front(),
+             prompt_tokens.empty() ? -1 : prompt_tokens.back(),
+             params.enable_thinking ? 1 : 0,
+             cartridge_enabled_.load() ? 1 : 0);
 
         const int chunk_size = 128;
         for (size_t offset = 0; offset < prompt_tokens.size(); offset += chunk_size) {
@@ -451,11 +462,13 @@ bool LLamaEngine::generateStream(const std::string& prompt,
             fail("No se pudo crear el sampler");
             return false;
         }
+        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(info_.vocab_size, 64, 1.12f, 0.0f, 0.0f));
         if (params.temperature <= 0.01f) {
             llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
         } else {
             llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
             llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.92f, 1));
+            llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
             llama_sampler_chain_add(smpl, llama_sampler_init_temp(params.temperature));
             llama_sampler_chain_add(smpl, llama_sampler_init_dist(params.seed));
         }
@@ -468,8 +481,32 @@ bool LLamaEngine::generateStream(const std::string& prompt,
         while (generated < max_gen) {
             if (stop_requested_.load()) break;
 
+            if (generated == 0) {
+                const float* lg = llama_get_logits_ith(context_, -1);
+                if (lg) {
+                    int n_nan = 0, n_inf = 0, argmax = 0;
+                    float lmin = lg[0], lmax = lg[0];
+                    for (int vi = 0; vi < info_.vocab_size; ++vi) {
+                        float v = lg[vi];
+                        if (std::isnan(v)) ++n_nan;
+                        else if (std::isinf(v)) ++n_inf;
+                        else {
+                            if (v < lmin) lmin = v;
+                            if (v > lmax) { lmax = v; argmax = vi; }
+                        }
+                    }
+                    LOGI("Logits[0]: min=%.3f max=%.3f argmax=%d nan=%d inf=%d", lmin, lmax, argmax, n_nan, n_inf);
+                }
+            }
+
             llama_token token = llama_sampler_sample(smpl, context_, -1);
             llama_sampler_accept(smpl, token);
+
+            if (generated < 5) {
+                char dbg[64] = {0};
+                llama_token_to_piece(vocab, token, dbg, sizeof(dbg) - 1, 0, false);
+                LOGI("Sampled[%d] id=%d piece='%s'", generated, token, dbg);
+            }
 
             if (llama_vocab_is_eog(vocab, token)) break;
 

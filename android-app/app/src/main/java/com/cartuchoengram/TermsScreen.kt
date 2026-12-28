@@ -40,7 +40,7 @@ fun TermsScreen(onAccept: () -> Unit) {
     ) {
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Cartucho IA · v0.6",
+            text = "Cartucho IA · v1.0.1",
             color = Cyan,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
@@ -67,7 +67,7 @@ fun TermsScreen(onAccept: () -> Unit) {
                 )
                 Text(
                     text = "Kyberos Manual es un documento técnico ficticio sobre un dispositivo inventado " +
-                        "(el Núcleo Kyberos MK-IV: 312 W, 48 V, 1200 Hz) que viene precompilado como cartucho .engram.",
+                        "(el Núcleo Kyberos MK-IV: 312 W, 48 V, 731.45 MHz) que viene precompilado como cartucho .engram.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextMain,
                     lineHeight = 21.sp,
