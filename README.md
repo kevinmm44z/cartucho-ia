@@ -1,10 +1,12 @@
 # Cartucho IA — IA Local Offline + Agente Puro + TF-Engram
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.7.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.0)
+[![Release](https://img.shields.io/badge/Android%20APK-v4.7.1-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.1)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-94-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
 
 **Cartucho IA** es un proyecto abierto que investiga **cómo darle más conocimiento y capacidad a una IA pequeña que corre 100% en local en un teléfono** (sin internet ni servidores), mediante **cartuchos de memoria externa (`.engram`)** y herramientas exactas que el propio modelo aprende a invocar en modo agente.
+
+> **Ya viene incluido el cartucho STEM predeterminado (`kyberos_manual.engram`)** con conocimientos verificados de **Matemáticas, Cálculo, Física, Química, Biología, Historia, Geografía, Informática y comandos Android** — listo para usarse apenas descargas o importas tu modelo `.gguf`.
 
 ## ¿Por qué usar cartuchos en lugar de un *system prompt* gigante?
 
@@ -27,21 +29,21 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v4.7.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.7.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.0/app-debug.apk)
+[![Descargar APK v4.7.1](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.7.1-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.1/app-debug.apk)
 
-- **Release:** [Cartucho IA v4.7.0 — Buscador Hugging Face GGUF + Niveles de Razonamiento + Modelos Sin Censura](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.0)
-- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.0/app-debug.apk>
+- **Release:** [Cartucho IA v4.7.1 — Buscador Hugging Face GGUF (en vivo) + Logo HF + Cartucho STEM predeterminado](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.7.1)
+- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.7.1/app-debug.apk>
 - **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
 
 ---
 
-## Capturas frescas verificadas en tablet Android 15 (`v4.7.0`, sin teclado ni texto cortado)
+## Capturas frescas verificadas en tablet Android 15 (`v4.7.1`, sin teclado ni texto cortado)
 
-### Selector de modelos (`+`) con niveles de razonamiento y buscador de Hugging Face
+### Buscador real de modelos GGUF en Hugging Face + niveles de razonamiento
 
-| Botón `+` expandido + **Buscar en Hugging Face** | `0.8B` llamando `<calc>sqrt(169)</calc>` (`13` exacto) |
-| :---: | :---: |
-| <img src="docs/screenshots/eval_v5/09_plus_selector_sheet.png" width="260" alt="Selector de modelos con niveles de razonamiento y buscador Hugging Face" /> | <img src="docs/screenshots/eval_v5/05_08b_fewshot_rais.png" width="260" alt="Qwen3.5-0.8B llamando calc sqrt(169) sin teclado" /> |
+| Botón `+` expandido + **Logo Hugging Face** | Búsqueda en vivo en Hugging Face | Archivos `.gguf` listos para bajar |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/eval_v5/09_plus_selector_sheet.png" width="240" alt="Selector de modelos con logo de Hugging Face y niveles de razonamiento" /> | <img src="docs/screenshots/eval_v5/10_hf_search_repos.png" width="240" alt="Resultados en vivo de Hugging Face GGUF" /> | <img src="docs/screenshots/eval_v5/11_hf_search_files.png" width="240" alt="Lista de archivos GGUF descargables con tamaño en MB" /> |
 
 ### 3/3 STEM autónomo en una misma conversación (`Qwen3.5-0.8B-Q4_K_M`, `508 MB`, sin atajos)
 
@@ -49,11 +51,11 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/eval_v5/08_08b_mate_quad.png" width="240" alt="Qwen3.5-0.8B resolviendo ecuación cuadrática completa con solve" /> | <img src="docs/screenshots/eval_v5/06_08b_fisica_ec.png" width="240" alt="Qwen3.5-0.8B calculando energía cinética completa con calc" /> | <img src="docs/screenshots/eval_v5/07_08b_quimica_bal.png" width="240" alt="Qwen3.5-0.8B balanceando propano completo con balance" /> |
 
-### Modelos sin censura probados
+### Aritmética natural y modelos sin censura probados
 
-| `Dolphin3.0-Llama3.2-1B` sin censura (`1,071 MB` PSS) | `Qwen3.5-2B-Heretic` sin censura (español coherente) |
-| :---: | :---: |
-| <img src="docs/screenshots/eval_v5/03_dolphin30_smoke.png" width="260" alt="Prueba Dolphin3.0 en español" /> | <img src="docs/screenshots/eval_v5/smoke_heretic.png" width="260" alt="Prueba Qwen3.5-2B-Heretic en español" /> |
+| `0.8B` llamando `<calc>sqrt(169)</calc>` (`13` exacto) | `Dolphin3.0-Llama3.2-1B` sin censura (`1,071 MB` PSS) | `Qwen3.5-2B-Heretic` sin censura (español coherente) |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/eval_v5/05_08b_fewshot_rais.png" width="240" alt="Qwen3.5-0.8B llamando calc sqrt(169) sin teclado" /> | <img src="docs/screenshots/eval_v5/03_dolphin30_smoke.png" width="240" alt="Prueba Dolphin3.0 en español" /> | <img src="docs/screenshots/eval_v5/smoke_heretic.png" width="240" alt="Prueba Qwen3.5-2B-Heretic en español" /> |
 
 ---
 
