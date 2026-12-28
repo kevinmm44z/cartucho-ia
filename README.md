@@ -104,15 +104,17 @@ Resultado real verificado en los XML de JUnit (`app/build/test-results/testDebug
 
 ## Benchmarks reales en tablet física (`TCL 9185W`, Android 15, `3.75 GB` RAM)
 
-| Prueba real | `Qwen3.5-0.8B-Q4_K_M` (`508 MB`) | `Qwen3.5-2B-Q4_K_M` (`1,221 MB`) |
-|---|---|---|
-| **RAM real (`dumpsys meminfo`)** | `~730 MB` PSS (ligero) | `1,538 MB` PSS / `1,478 MB` RSS (cabe en `3.75 GB` RAM) |
-| **Comando Android `df -h`** | `OK · 106 ms` | `OK · 106 ms` |
-| **Segunda Ley de Newton** | `F = m · a` (`Razonamiento 563 chars`) | Exacta y mejor redacción |
-| **Balanceo `C₃H₈ + O₂ → CO₂ + H₂O`** | `C₃H₈ + 5O₂ → 3CO₂ + 4H₂O` (exacta) | Exacta y en español |
-| **Fotosíntesis y organelo** | — | **`6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂` · cloroplastos** (`Razonamiento 583 chars`) |
-| **Ecuación cuadrática `x² - 5x + 6 = 0`** | Mayor riesgo de bucle mental sin `<solve>` | Factorizó `(x-3)(x-2)=0 → x=3, x=2` en español dentro de `<think>` |
-| **Integral `∫ (3x² + 2x) dx`** | Calculó `x³ + x²` (omitió `+ C` cuando no llamó `<integrate>`) | Identificó pasos correctamente |
+| Prueba real | `Qwen3.5-0.8B-Q4_K_M` (`508 MB`) | `Qwen3.5-2B-Q4_K_M` (`1,221 MB`) | `Huihui-Qwen3.5-2B-abliterated` (`1,212 MB`) |
+|---|---|---|---|
+| **RAM real (`dumpsys meminfo`)** | `~730 MB` PSS (ligero) | `1,538 MB` PSS / `1,478 MB` RSS | `1,526 MB` PSS / `1,460 MB` RSS |
+| **Comando Android `df -h`** | `OK · 106 ms` | `OK · 106 ms` | `OK · 106 ms` |
+| **Calidad en `<think>` (real)** | Razonamiento real (frecuente en inglés) | **Excelente (español coherente)** | **Falló:** emitió tokens incoherentes multilingües (`ThinkingGuard` lo detuvo) |
+| **Segunda Ley de Newton** | `F = m · a` (`Razonamiento 563 chars`) | Exacta y mejor redacción | No recomendable en `Q4_K_M` actual |
+| **Balanceo `C₃H₈ + O₂ → CO₂ + H₂O`** | `C₃H₈ + 5O₂ → 3CO₂ + 4H₂O` (exacta) | Exacta y en español | — |
+| **Fotosíntesis y organelo** | — | **`6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂` · cloroplastos** (`583 chars`) | — |
+| **Ecuación cuadrática `x² - 5x + 6 = 0`** | Mayor riesgo de bucle sin `<solve>` | Factorizó `(x-3)(x-2)=0 → x=3, x=2` dentro de `<think>` | — |
+
+> **Hallazgo real sobre `Huihui-Qwen3.5-2B-abliterated.Q4_K_M`:** aunque es el GGUF *abliterated* más descargado en Hugging Face, en nuestra prueba física real con `llama.cpp` generó texto incoherente multilingüe dentro de `<think>`. **`ThinkingGuard` lo frenó automáticamente**, y documentamos este fallo real para evitar falsas expectativas. Recomendamos **`Qwen3.5-2B-Q4_K_M`** (oficial `unsloth`) para uso diario.
 
 ### Qué aporta el cartucho TF-Engram (honestidad técnica)
 - **Sí aporta:** conocimiento verificado de secundaria/bachillerato, fórmulas exactas de Matemáticas/Física/Química/Biología, catálogo de comandos Android y acceso a herramientas deterministas (`<calc>`, `<balance>`, `<solve>`, `<derive>`, `<integrate>`, `<device_info/>`, `<run_cmd>`) **sin reentrenar los pesos del modelo**.
