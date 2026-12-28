@@ -12,8 +12,8 @@ android {
         applicationId = "com.cartuchoengram"
         minSdk = 24
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.5.0"
+        versionCode = 22
+        versionName = "1.6.0"
 
         ndk {
             // arm64-v8a (modern Android 7–16) + armeabi-v7a (older 32-bit Android 7–9 devices)

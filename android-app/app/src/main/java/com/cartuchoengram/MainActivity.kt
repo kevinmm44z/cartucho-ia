@@ -1087,7 +1087,7 @@ fun HistoryDrawer(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
-                Text("Modelos y cartuchos", color = TextMain, fontSize = 14.sp)
+                Text("Modelos de IA", color = TextMain, fontSize = 14.sp)
             }
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { onOpenForge() }.padding(vertical = 8.dp),
@@ -1095,7 +1095,7 @@ fun HistoryDrawer(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
-                Text("Crear cartucho (Forja)", color = TextMain, fontSize = 14.sp)
+                Text("Cartuchos", color = TextMain, fontSize = 14.sp)
             }
         }
         HorizontalDivider(color = Border)
@@ -1920,7 +1920,7 @@ fun ForgeScreen(
             IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Regresar", tint = TextMain)
             }
-            Text("Crear cartucho", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextMain)
+            Text("Cartuchos", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextMain)
         }
         Text(
             "Convierte tus documentos en memoria offline para el asistente.",
@@ -2097,10 +2097,10 @@ fun LibraryScreen(
                 IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Regresar", tint = TextMain)
                 }
-                Text("Modelos y cartuchos", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextMain)
+                Text("Modelos de IA", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextMain)
             }
             Text(
-                "Descarga o cambia los modelos y memorias guardadas en tu dispositivo.",
+                "Texto, imagen y multimodal guardados en tu dispositivo.",
                 color = TextMuted,
                 fontSize = 13.sp,
             )
