@@ -1,8 +1,8 @@
-# Cartucho IA — IA Local Offline + Agente Puro + TF-Engram
+# Engram IA — IA Local Offline + Agente Puro + TF-Engram
 
 **Idioma:** **Español** | [English](README.en.md)
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.9.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.9.0)
+[![Release](https://img.shields.io/badge/Android%20APK-v5.0.0-D97757?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v5.0.0)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#pruebas-automatizadas-reales-94-tests)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-00E676)](LICENSE)
 
@@ -39,10 +39,10 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 ## Descarga directa (Android 7.0 – 16)
 
-[![Descargar APK v4.9.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v4.9.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.9.0/app-debug.apk)
+[![Descargar APK v5.0.0](https://img.shields.io/badge/%E2%AC%87%20Descargar%20APK-v5.0.0-D97757?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/download/v5.0.0/app-debug.apk)
 
-- **Release:** [Cartucho IA v4.9.0 — Soporte para 10 idiomas + nuevo GIF explicativo con capturas reales](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.9.0)
-- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.9.0/app-debug.apk>
+- **Release:** [Engram IA v5.0.0 — Nuevo Logo D (Capas `.engram`) + Onboarding minimalista + Modo Retro `34 s` en Android 7.1.1](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v5.0.0)
+- **Enlace directo APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v5.0.0/app-debug.apk>
 - **Página de descarga:** <https://kevinmm44z.github.io/cartucho-ia/>
 - **Videos reales grabados en tablet Android 15 (sin modelos precargados):**
   - [**▶ VIDEO COMPLETO (`5m 27s`, `2.5 MB`): Splash → Términos STEM → Descarga real Heretic → Paso 3 Imágenes Beta (`Omitir` arriba) → Cargando motor → Chat en vivo**](docs/screenshots/eval_v5/cartucho_ia_flujo_completo_v481.mp4)
@@ -57,7 +57,7 @@ Un modelo móvil pequeño (por ejemplo `Qwen3.5-0.8B`, `508 MB`) tiene una venta
 
 | 1. Bienvenida y cartucho STEM | 2. Descarga real Heretic (`0%→100%`) | 3. Imágenes Beta + `Omitir` arriba |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/eval_v5/step1_bienvenida.png" width="240" alt="Paso 1: Bienvenida y cartucho STEM" /> | <img src="docs/screenshots/eval_v5/step2b_descargando_modelo.png" width="240" alt="Paso 2: Tarjeta dedicada de descarga en progreso" /> | <img src="docs/screenshots/eval_v5/step3_omitir_visible.png" width="240" alt="Paso 3: Imágenes Beta con botón Omitir arriba a la derecha" /> |
+| <img src="docs/screenshots/eval_v5/v500_step1_engram_ia.png" width="240" alt="Engram IA v5.0.0 bienvenida minimalista con Logo D" /> | <img src="docs/screenshots/eval_v5/step2b_descargando_modelo.png" width="240" alt="Paso 2: Tarjeta dedicada de descarga en progreso" /> | <img src="docs/screenshots/eval_v5/step3_omitir_visible.png" width="240" alt="Paso 3: Imágenes Beta con botón Omitir arriba a la derecha" /> |
 
 | 2a. Elige tu modelo (Normal / Sin censura) | Video real grabado en tablet (`27 s`, `1.5 MB`) |
 | :---: | :---: |
