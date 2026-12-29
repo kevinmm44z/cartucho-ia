@@ -3,201 +3,316 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cartucho IA — IA Local Offline con Memoria Externa .engram</title>
+  <title>Cartucho IA — IA Local Offline para Android</title>
   <style>
     :root {
-      --bg: #090b10;
-      --surface: #12161f;
-      --surface-2: #181e2b;
-      --border: #1f2633;
-      --cyan: #00e5ff;
-      --emerald: #00e676;
-      --gold: #ffd740;
-      --text: #f1f5f9;
-      --muted: #8a94a6;
+      --bg: #111111;
+      --surface: #1b1b1d;
+      --surface-2: #232326;
+      --border: #2c2c30;
+      --accent: #d97757;
+      --emerald: #34d399;
+      --text: #f5f5f7;
+      --muted: #a1a1aa;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at 50% 0%, #0f1b2d 0%, var(--bg) 55%);
+      background: radial-gradient(circle at 50% 0%, #241916 0%, var(--bg) 48%);
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.58;
       min-height: 100vh;
     }
-    .container { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+    .container { max-width: 1020px; margin: 0 auto; padding: 28px 20px 60px; }
+
+    /* Top bar */
     header {
       display: flex; align-items: center; justify-content: space-between;
-      padding-bottom: 24px; border-bottom: 1px solid var(--border);
+      padding-bottom: 20px; border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 1.15rem; }
-    .hero { text-align: center; padding: 56px 0 40px; }
-    .badge {
-      display: inline-block; padding: 5px 14px; border-radius: 999px;
-      background: rgba(0, 229, 255, 0.12); border: 1px solid rgba(0, 229, 255, 0.35);
-      color: var(--cyan); font-size: 0.85rem; font-weight: 600; margin-bottom: 18px;
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 1.12rem; letter-spacing: -0.02em; }
+    .nav-link {
+      color: var(--muted); text-decoration: none; font-size: 0.9rem; font-weight: 600;
+      padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface);
     }
-    h1 { font-size: clamp(2.1rem, 5vw, 3.3rem); line-height: 1.12; margin-bottom: 16px; }
-    h1 span { color: var(--cyan); }
-    .subtitle { max-width: 680px; margin: 0 auto 30px; color: var(--muted); font-size: 1.08rem; }
-    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 16px; }
+    .nav-link:hover { color: var(--text); border-color: var(--accent); }
+
+    /* Play Store–style app hero */
+    .store-hero {
+      display: flex; flex-wrap: wrap; gap: 26px; align-items: center;
+      padding: 40px 0 28px;
+    }
+    .app-icon {
+      width: 112px; height: 112px; border-radius: 26px; flex-shrink: 0;
+      background: var(--surface); border: 1px solid var(--border);
+      display: grid; place-items: center;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+    .hero-info { flex: 1; min-width: 260px; }
+    .eyebrow {
+      display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em;
+      text-transform: uppercase; color: var(--emerald); margin-bottom: 6px;
+    }
+    h1 { font-size: clamp(2rem, 4.5vw, 2.9rem); line-height: 1.1; letter-spacing: -0.03em; margin-bottom: 8px; }
+    .tagline { color: var(--muted); font-size: 1.04rem; max-width: 620px; margin-bottom: 20px; }
+
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
     .btn-primary {
       display: inline-flex; align-items: center; gap: 10px;
-      padding: 15px 30px; border-radius: 14px;
-      background: var(--cyan); color: var(--bg);
-      font-weight: 800; font-size: 1.02rem; text-decoration: none;
-      box-shadow: 0 0 28px rgba(0, 229, 255, 0.3);
+      padding: 13px 24px; border-radius: 12px;
+      background: var(--accent); color: #111111;
+      font-weight: 800; font-size: 0.98rem; text-decoration: none;
       transition: transform 0.15s ease, filter 0.15s ease;
     }
-    .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.08); }
-    .btn-secondary {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 15px 24px; border-radius: 14px;
-      background: var(--surface); color: var(--text);
-      border: 1px solid var(--border); font-weight: 600; text-decoration: none;
+    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-disabled {
+      display: inline-flex; align-items: center; gap: 9px;
+      padding: 13px 22px; border-radius: 12px;
+      background: var(--surface); color: var(--muted);
+      border: 1px solid var(--border); font-weight: 600; font-size: 0.96rem;
+      opacity: 0.6; cursor: not-allowed;
     }
-    .btn-secondary:hover { border-color: var(--cyan); }
-    .meta-note { color: var(--muted); font-size: 0.86rem; }
+    .meta-note { color: var(--muted); font-size: 0.84rem; }
+
+    /* Quick stats strip (Play Store style) */
+    .stats-strip {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 1px; background: var(--border); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; margin: 10px 0 36px;
+    }
+    .stat-box { background: var(--surface); padding: 14px 12px; text-align: center; }
+    .stat-val { font-size: 1.15rem; font-weight: 800; color: var(--text); }
+    .stat-lbl { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+    /* Play Store horizontal screenshot gallery */
+    .section-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 14px; letter-spacing: -0.01em; }
+    .gallery {
+      display: flex; gap: 14px; overflow-x: auto; padding-bottom: 14px; margin-bottom: 36px;
+      scroll-snap-type: x mandatory;
+    }
+    .gallery::-webkit-scrollbar { height: 7px; }
+    .gallery::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+    .shot {
+      flex: 0 0 218px; scroll-snap-align: start;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; overflow: hidden;
+    }
+    .shot img { width: 100%; display: block; aspect-ratio: 800/1280; object-fit: cover; }
+    .shot figcaption {
+      padding: 10px 12px; font-size: 0.8rem; color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Feature cards */
     .grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px; margin-top: 40px;
+      gap: 14px; margin-bottom: 36px;
     }
     .card {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: 16px; padding: 22px;
+      border-radius: 14px; padding: 20px;
     }
-    .card h3 { color: var(--cyan); font-size: 1.02rem; margin-bottom: 8px; }
-    .card p { color: var(--muted); font-size: 0.94rem; }
-    .metrics {
-      margin-top: 36px; background: var(--surface); border: 1px solid var(--border);
-      border-radius: 18px; padding: 24px;
-    }
-    .metrics h2 { font-size: 1.3rem; margin-bottom: 14px; }
-    .stats-row {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px;
-    }
-    .stat {
-      background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 12px; padding: 14px; text-align: center;
-    }
-    .stat .val { font-size: 1.45rem; font-weight: 800; color: var(--emerald); }
-    .stat .lbl { font-size: 0.82rem; color: var(--muted); }
-    .steps { margin-top: 36px; }
-    .steps h2 { font-size: 1.3rem; margin-bottom: 14px; }
-    .step {
-      display: flex; gap: 14px; align-items: flex-start;
+    .card h3 { font-size: 1rem; margin-bottom: 6px; color: var(--text); }
+    .card p { color: var(--muted); font-size: 0.91rem; }
+
+    /* Verified real results box */
+    .proof-box {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: 14px; padding: 16px; margin-bottom: 10px;
+      border-radius: 16px; padding: 22px; margin-bottom: 36px;
     }
-    .step-num {
-      min-width: 30px; height: 30px; border-radius: 50%;
-      background: rgba(0, 229, 255, 0.16); color: var(--cyan);
-      display: grid; place-items: center; font-weight: 800;
+    .proof-box p { color: var(--muted); font-size: 0.92rem; margin-top: 6px; }
+    .proof-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; margin-top: 16px;
     }
+    .proof-item {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .proof-item .val { font-size: 1.35rem; font-weight: 800; color: var(--emerald); }
+    .proof-item .lbl { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+
+    /* Footer */
     footer {
-      margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border);
+      margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--border);
       text-align: center; color: var(--muted); font-size: 0.86rem;
     }
-    footer a { color: var(--cyan); text-decoration: none; }
+    footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    footer a:hover { text-decoration: underline; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin-bottom: 10px; }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <svg width="34" height="34" viewBox="0 0 108 108" fill="none" aria-hidden="true">
-          <rect width="108" height="108" rx="24" fill="#12161F" stroke="#1F2633" stroke-width="4"/>
-          <path d="M30 22 H78 L86 30 V78 A6 6 0 0 1 80 84 H28 A6 6 0 0 1 22 78 V30 Z" fill="#1A2232" stroke="#00E5FF" stroke-width="3"/>
-          <rect x="34" y="42" width="40" height="28" rx="4" fill="#0B101B"/>
-          <path d="M54 48 L62 56 L54 64 L46 56 Z" fill="#00E5FF"/>
-          <circle cx="67" cy="48" r="3" fill="#00E676"/>
-          <path d="M34 84 H40 V92 H34 Z M44 84 H50 V92 H44 Z M54 84 H60 V92 H54 Z M64 84 H70 V92 H64 Z" fill="#FFD740"/>
+        <svg width="32" height="32" viewBox="0 0 108 108" fill="none" aria-hidden="true">
+          <rect width="108" height="108" rx="22" fill="#1B1B1D" stroke="#2C2C30" stroke-width="3"/>
+          <polygon points="28,28 74,28 28,74" fill="#F5F5F7"/>
+          <polygon points="80,34 80,80 34,80" fill="#D97757"/>
+          <rect x="34" y="16" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="50" y="16" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="66" y="16" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="34" y="84" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="50" y="84" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="66" y="84" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="16" y="34" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="16" y="50" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="16" y="66" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="84" y="34" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="84" y="50" width="8" height="8" rx="2" fill="#8E8E93"/>
+          <rect x="84" y="66" width="8" height="8" rx="2" fill="#8E8E93"/>
         </svg>
         <span>Cartucho IA</span>
       </div>
-      <a class="btn-secondary" style="padding:8px 16px;font-size:0.9rem;" href="https://github.com/kevinmm44z/cartucho-ia">GitHub</a>
+      <a class="nav-link" href="https://github.com/kevinmm44z/cartucho-ia">GitHub</a>
     </header>
 
-    <section class="hero">
-      <div class="badge">Android 7–16 · arm64 + armeabi-v7a · 100% Offline</div>
-      <h1>Tu IA local con <span>cartuchos de memoria</span> intercambiables</h1>
-      <p class="subtitle">
-        Ejecuta <strong>Qwen3.5-0.8B-Q4_K_M</strong> directamente en tu teléfono con <code>llama.cpp v1.1.1</code> (Release -O3),
-        razonamiento en tiempo real opcional y cartuchos <code>.engram</code> con caché Flash ↔ RAM.
-      </p>
-      <div class="cta-row">
-        <a class="btn-primary" href="https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.9.0/app-debug.apk">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M17.6 9.48l1.84-3.18a.63.63 0 0 0-1.09-.63l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67a.63.63 0 0 0-1.09.63L6.4 9.48A10.81 10.81 0 0 0 1 18h22a10.81 10.81 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/>
-          </svg>
-          Android · APK v4.9.0
-        </a>
-        <span class="btn-secondary" aria-disabled="true" style="opacity:0.55;cursor:not-allowed;color:#8a94a6;border-color:#2a303c;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83ZM15.96 6.33c.68-.83 1.15-1.98 1.02-3.13-.99.04-2.19.66-2.9 1.49-.63.73-1.19 1.9-1.04 3.03 1.1.09 2.23-.56 2.92-1.39Z"/>
-          </svg>
-          iOS · Próximamente
-        </span>
+    <!-- Play Store style hero -->
+    <section class="store-hero">
+      <div class="app-icon">
+        <svg width="82" height="82" viewBox="0 0 108 108" fill="none" aria-hidden="true">
+          <polygon points="24,24 76,24 24,76" fill="#F5F5F7"/>
+          <polygon points="84,32 84,84 32,84" fill="#D97757"/>
+          <rect x="32" y="10" width="9" height="10" rx="2" fill="#8E8E93"/>
+          <rect x="50" y="10" width="9" height="10" rx="2" fill="#8E8E93"/>
+          <rect x="68" y="10" width="9" height="10" rx="2" fill="#8E8E93"/>
+          <rect x="32" y="88" width="9" height="10" rx="2" fill="#8E8E93"/>
+          <rect x="50" y="88" width="9" height="10" rx="2" fill="#8E8E93"/>
+          <rect x="68" y="88" width="9" height="10" rx="2" fill="#8E8E93"/>
+          <rect x="10" y="32" width="10" height="9" rx="2" fill="#8E8E93"/>
+          <rect x="10" y="50" width="10" height="9" rx="2" fill="#8E8E93"/>
+          <rect x="10" y="68" width="10" height="9" rx="2" fill="#8E8E93"/>
+          <rect x="88" y="32" width="10" height="9" rx="2" fill="#8E8E93"/>
+          <rect x="88" y="50" width="10" height="9" rx="2" fill="#8E8E93"/>
+          <rect x="88" y="68" width="10" height="9" rx="2" fill="#8E8E93"/>
+        </svg>
       </div>
-      <p class="meta-note"><strong>Por el momento solo disponible para Android · iOS próximamente.</strong></p>
-      <p class="meta-note">arm64-v8a + armeabi-v7a · Android 7–16 · Incluye <strong>Agente Local Offline</strong> (Web + Diagnóstico + Comandos Android) y <strong>TF-Engram</strong></p>
+
+      <div class="hero-info">
+        <span class="eyebrow">100% Offline · Open Source (MIT)</span>
+        <h1>Cartucho IA</h1>
+        <p class="tagline">
+          Ejecuta modelos de IA en tu teléfono sin internet con <strong>cartuchos de memoria externa <code>.engram</code></strong>,
+          agente STEM exacto y buscador integrado de <strong>Hugging Face</strong>.
+        </p>
+
+        <div class="cta-row">
+          <a class="btn-primary" href="https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.9.0/app-debug.apk">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M17.6 9.48l1.84-3.18a.63.63 0 0 0-1.09-.63l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67a.63.63 0 0 0-1.09.63L6.4 9.48A10.81 10.81 0 0 0 1 18h22a10.81 10.81 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/>
+            </svg>
+            Android · APK v4.9.0
+          </a>
+          <span class="btn-disabled" aria-disabled="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83ZM15.96 6.33c.68-.83 1.15-1.98 1.02-3.13-.99.04-2.19.66-2.9 1.49-.63.73-1.19 1.9-1.04 3.03 1.1.09 2.23-.56 2.92-1.39Z"/>
+            </svg>
+            iOS · Próximamente
+          </span>
+        </div>
+        <p class="meta-note">Por el momento solo disponible para Android (7–16 · arm64-v8a y armeabi-v7a) · 100% sin servidores.</p>
+      </div>
     </section>
 
+    <!-- Play Store stats strip -->
+    <div class="stats-strip">
+      <div class="stat-box"><div class="val stat-val">53 MB</div><div class="stat-lbl">Tamaño del APK</div></div>
+      <div class="stat-box"><div class="val stat-val">Android 7–16</div><div class="stat-lbl">Compatibilidad</div></div>
+      <div class="stat-box"><div class="val stat-val">10 idiomas</div><div class="stat-lbl">ES · EN · PT · FR · ZH…</div></div>
+      <div class="stat-box"><div class="val stat-val">Offline</div><div class="stat-lbl">Cero nube / cero tracking</div></div>
+    </div>
+
+    <!-- Real screenshots gallery -->
+    <h2 class="section-title">Capturas reales (tablet Android 15)</h2>
+    <div class="gallery">
+      <figure class="shot">
+        <img src="screenshots/eval_v5/step1_bienvenida.png" alt="Bienvenida y cartucho STEM predeterminado" loading="lazy" />
+        <figcaption>1. Bienvenida y cartucho STEM</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/eval_v5/step2_elegir_modelo.png" alt="Selección de modelo inicial" loading="lazy" />
+        <figcaption>2. Elige Normal o Sin censura</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/eval_v5/step3_omitir_visible.png" alt="Paso 3 Imágenes Beta" loading="lazy" />
+        <figcaption>3. Imágenes Beta + Comenzar</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/eval_v5/09_plus_selector_sheet.png" alt="Selector de modelos con logo de Hugging Face" loading="lazy" />
+        <figcaption>Selector + logo Hugging Face</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/eval_v5/10_hf_search_repos.png" alt="Buscador en vivo de Hugging Face" loading="lazy" />
+        <figcaption>Buscador GGUF en vivo</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/eval_v5/08_08b_mate_quad.png" alt="Matemáticas con herramienta solve" loading="lazy" />
+        <figcaption>Matemáticas: &lt;solve&gt; exacto</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/eval_v5/06_08b_fisica_ec.png" alt="Física con herramienta calc" loading="lazy" />
+        <figcaption>Física: &lt;calc&gt; = 80 J</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/eval_v5/07_08b_quimica_bal.png" alt="Química con herramienta balance" loading="lazy" />
+        <figcaption>Química: &lt;balance&gt; exacto</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/eval_v5/13_i18n_settings_en.png" alt="Soporte instantáneo para 10 idiomas" loading="lazy" />
+        <figcaption>10 idiomas sin reiniciar</figcaption>
+      </figure>
+    </div>
+
+    <!-- Core features -->
+    <h2 class="section-title">Acerca de esta app</h2>
     <div class="grid">
       <div class="card">
-        <h3>⚡ Flash-Engram Swap (SSD ↔ RAM)</h3>
-        <p>Los cartuchos viven en almacenamiento interno con <code>mmap</code> y una caché LRU acotada en RAM. Crecen sin ahogar la memoria de tu teléfono.</p>
+        <h3>Cartuchos de memoria .engram</h3>
+        <p>En lugar de ahogar al modelo con un system prompt gigante, guarda conocimientos fuera de los pesos y solo inyecta lo relevante. Incluye cartucho STEM predeterminado.</p>
       </div>
       <div class="card">
-        <h3>🧠 Razonamiento en tiempo real</h3>
-        <p>Inicia en <strong>No razonar</strong> para respuestas directas. Activa la casilla cuando quieras ver el bloque <code>&lt;think&gt;</code> en vivo.</p>
+        <h3>Agente STEM exacto offline</h3>
+        <p>Incluso un modelo de <code>0.8B</code> aprende a invocar <code>&lt;solve&gt;</code>, <code>&lt;calc&gt;</code> y <code>&lt;balance&gt;</code> por sí mismo para resolver álgebra, física y química con precisión de máquina.</p>
       </div>
       <div class="card">
-        <h3>🧩 System-Engram (Sin prompt fijo)</h3>
-        <p>En lugar de escribir prompts largos, intercambia el rol del asistente como un cartucho: <strong>Directo</strong>, <strong>Memoria Engram</strong>, <strong>Tutor</strong> o <strong>Investigador</strong>.</p>
+        <h3>Buscador de Hugging Face</h3>
+        <p>Busca cualquier modelo GGUF desde el botón <strong>+</strong>, revisa el tamaño en MB, descárgalo con barra en vivo e impórtalo automáticamente.</p>
       </div>
       <div class="card">
-        <h3>✨ Interfaz minimalista</h3>
-        <p>Diseño limpio con divulgación progresiva: chatea sin ruido técnico y toca la píldora del cartucho cuando quieras ver <code>tok/s</code>, <code>hits</code> y caché Flash LRU.</p>
+        <h3>Modelos normales y sin censura</h3>
+        <p>Elige entre <strong>Qwen3.5-2B</strong> (mayor razonamiento), <strong>Qwen3.5-0.8B</strong> (rápido), <strong>Heretic</strong> y <strong>Dolphin 3.0</strong> sin censura.</p>
       </div>
       <div class="card">
-        <h3>🔊 Voz local offline (TTS)</h3>
-        <p>Escucha cualquier respuesta con el botón de audio integrado sin usar internet ni descargar modelos extra.</p>
+        <h3>Razonamiento en tiempo real</h3>
+        <p>Activa <strong>Pensar</strong> cuando quieras ver el proceso <code>&lt;think&gt;</code> en vivo, con protección anti-bucles y compactación para 20+ turnos seguidos.</p>
       </div>
       <div class="card">
-        <h3>🛠️ Motor modular Python v2</h3>
-        <p>Arquitectura <code>cartucho/</code> con búsqueda híbrida (BM25 + semántica <code>int8</code> + grafo), lectores intercambiables y memoria dinámica transaccional.</p>
+        <h3>Imágenes offline (Beta)</h3>
+        <p>Soporte opcional con <code>stable-diffusion.cpp</code> para generar imágenes sin internet después de configurar tu LLM.</p>
       </div>
     </div>
 
-    <section class="metrics">
-      <h2>Verificado en vivo en tablet Android 15 (Qwen3.5-0.8B · 508 MB · 100% Offline)</h2>
-      <div class="stats-row">
-        <div class="stat"><div class="val">3 / 3</div><div class="lbl">Física, Química y Matemáticas con herramientas autónomas</div></div>
-        <div class="stat"><div class="val">94 / 94</div><div class="lbl">Pruebas unitarias reales (0 fallos, 0 errores)</div></div>
-        <div class="stat"><div class="val">508 MB</div><div class="lbl">Qwen3.5-0.8B-Q4_K_M corriendo en 3.75 GB RAM</div></div>
-        <div class="stat"><div class="val">0 atajos</div><div class="lbl">El LLM emite &lt;calc&gt;, &lt;balance&gt; y &lt;solve&gt; por sí mismo</div></div>
-      </div>
-    </section>
-
-    <section class="steps">
-      <h2>Cómo probarla en 3 pasos</h2>
-      <div class="step">
-        <div class="step-num">1</div>
-        <div><strong>Instala el APK.</strong> Toca el botón de descarga arriba y abre <code>app-debug.apk</code> en tu teléfono Android (10–16, <code>arm64-v8a</code>).</div>
-      </div>
-      <div class="step">
-        <div class="step-num">2</div>
-        <div><strong>Descarga el modelo base.</strong> El asistente analiza tu RAM y espacio libre y te guía para bajar <strong>Qwen3.5-0.8B-Q4_K_M</strong> (~508 MB, compatible con <em>Kyberos Manual</em>).</div>
-      </div>
-      <div class="step">
-        <div class="step-num">3</div>
-        <div><strong>Prueba memoria real en modo avión.</strong> Usa el botón <em>Comparar ON/OFF</em> o compila tu propio PDF en la pestaña <strong>Forja</strong>.</div>
+    <!-- Real proof box -->
+    <section class="proof-box">
+      <h2 class="section-title" style="margin-bottom:4px;">Verificado en hardware real (Android 15 · 3.75 GB RAM)</h2>
+      <p>Cero simulaciones: todos los resultados fueron medidos en una tablet física TCL 9185W con <code>Qwen3.5-0.8B-Q4_K_M</code> (508 MB).</p>
+      <div class="proof-grid">
+        <div class="proof-item"><div class="val">3 / 3</div><div class="lbl">Matemáticas, Física y Química con herramientas autónomas</div></div>
+        <div class="proof-item"><div class="val">94 / 94</div><div class="lbl">Pruebas unitarias pasando (0 fallos)</div></div>
+        <div class="proof-item"><div class="val">10</div><div class="lbl">Idiomas integrados con cambio al instante</div></div>
+        <div class="proof-item"><div class="val">0% → 100%</div><div class="lbl">Descarga real de Heretic grabada en video</div></div>
       </div>
     </section>
 
     <footer>
-      <p style="margin-bottom:8px;"><a href="https://github.com/kevinmm44z/cartucho-ia/releases">Ver todas las versiones</a></p>
-      Proyecto abierto bajo licencia MIT · <a href="https://github.com/kevinmm44z/cartucho-ia">github.com/kevinmm44z/cartucho-ia</a>
+      <div class="footer-links">
+        <a href="https://github.com/kevinmm44z/cartucho-ia/releases">Ver todas las versiones</a>
+        <a href="https://github.com/kevinmm44z/cartucho-ia/blob/main/BENCHMARKS.md">Benchmarks reales</a>
+        <a href="https://github.com/kevinmm44z/cartucho-ia/blob/main/ROADMAP.md">Roadmap</a>
+        <a href="https://github.com/kevinmm44z/cartucho-ia">Código fuente</a>
+      </div>
+      Proyecto abierto bajo licencia MIT · Basado en investigación <strong>TF-Engram</strong> (<a href="https://arxiv.org/abs/2607.07388">arXiv:2607.07388</a>)
     </footer>
   </div>
 </body>
