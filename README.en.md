@@ -1,8 +1,8 @@
-# Cartucho IA — Offline Local AI + Pure Agent + TF-Engram
+# Engram IA — Offline Local AI + Pure Agent + TF-Engram
 
 **Language:** [Español](README.md) | **English**
 
-[![Release](https://img.shields.io/badge/Android%20APK-v4.9.0-00E676?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.9.0)
+[![Release](https://img.shields.io/badge/Android%20APK-v5.2.0-D97757?logo=android&logoColor=white)](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v5.2.0)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-94%20passed%20%7C%200%20failed-00E5FF)](#automated-unit-tests-94-tests)
 [![License](https://img.shields.io/badge/License-MIT-00E676)](LICENSE)
 
@@ -29,8 +29,8 @@ With **`.engram` / TF-Engram**, knowledge lives on device Flash storage, only re
 
 ## Direct Download (Android 7.0 – 16)
 
-- **Latest Release:** [Cartucho IA v4.9.0](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v4.9.0)
-- **Direct APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v4.9.0/app-debug.apk>
+- **Latest Release:** [Engram IA v5.2.0](https://github.com/kevinmm44z/cartucho-ia/releases/tag/v5.2.0)
+- **Direct APK:** <https://github.com/kevinmm44z/cartucho-ia/releases/download/v5.2.0/app-debug.apk>
 - **Landing Page:** <https://kevinmm44z.github.io/cartucho-ia/>
 - **Full Real Hardware Video (`5m 24s`, `2.4 MB`):** [cartucho_ia_flujo_completo_v481.mp4](docs/screenshots/eval_v5/cartucho_ia_flujo_completo_v481.mp4)
 
