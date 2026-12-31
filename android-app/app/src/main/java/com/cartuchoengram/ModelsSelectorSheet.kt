@@ -11,11 +11,14 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +30,8 @@ private val CardSurface = Color(0xFF1B1B1D)
 private val Border = Color(0xFF2C2C30)
 private val Accent = Color(0xFFF5F5F7)
 private val Emerald = Color(0xFF34D399)
+private val AmberWarn = Color(0xFFF59E0B)
+private val RedWarn = Color(0xFFF87171)
 private val TextMain = Color(0xFFF5F5F7)
 private val TextMuted = Color(0xFFA1A1AA)
 
@@ -40,11 +45,17 @@ fun ModelsSelectorSheet(
     onModelSelected: (LocalModelEntry) -> Unit,
     onImageModelSelected: (File) -> Unit = {},
     onImportLocal: () -> Unit,
+    onSearchHuggingFace: () -> Unit = {},
     onOpenLibrary: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    val deviceCaps = remember { DeviceProbe.inspect(context) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = CardSurface,
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
     ) {
@@ -56,10 +67,16 @@ fun ModelsSelectorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Elige un modelo",
+                text = strings.chooseModel,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextMain,
                 fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "RAM libre: ${deviceCaps.availableRamMb} / ${deviceCaps.totalRamMb} MB",
+                color = Emerald,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
             )
 
             if (models.isEmpty() && imageModels.isEmpty()) {
@@ -82,7 +99,7 @@ fun ModelsSelectorSheet(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (models.isNotEmpty()) {
@@ -91,11 +108,25 @@ fun ModelsSelectorSheet(
                         }
                         items(models, key = { it.path }) { entry ->
                             val isCurrent = activeImageModelPath == null && entry.path == currentModelPath
-                            val sizeMb = entry.sizeBytes / (1024 * 1024)
+                            val sizeMb = (entry.sizeBytes / (1024 * 1024)).toInt()
+                            val ramCheck = deviceCaps.assessModelRam(sizeMb)
+                            val ramWarnColor = when (ramCheck.status) {
+                                RamFitStatus.FITS -> Emerald
+                                RamFitStatus.TIGHT -> AmberWarn
+                                RamFitStatus.TOO_LARGE -> RedWarn
+                            }
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (isCurrent) Emerald.copy(alpha = 0.12f) else Obsidian,
-                                border = BorderStroke(1.dp, if (isCurrent) Emerald.copy(alpha = 0.6f) else Border),
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        isCurrent -> Emerald.copy(alpha = 0.6f)
+                                        ramCheck.status == RamFitStatus.TOO_LARGE -> RedWarn.copy(alpha = 0.65f)
+                                        ramCheck.status == RamFitStatus.TIGHT -> AmberWarn.copy(alpha = 0.55f)
+                                        else -> Border
+                                    },
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onModelSelected(entry) },
@@ -108,7 +139,7 @@ fun ModelsSelectorSheet(
                                     Icon(
                                         imageVector = if (isCurrent) Icons.Rounded.CheckCircle else Icons.Rounded.Memory,
                                         contentDescription = null,
-                                        tint = if (isCurrent) Emerald else TextMuted,
+                                        tint = if (isCurrent) Emerald else ramWarnColor,
                                         modifier = Modifier.size(22.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
@@ -120,10 +151,33 @@ fun ModelsSelectorSheet(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = "Texto · $sizeMb MB${if (isCurrent) " · Activo" else ""}",
+                                            text = buildString {
+                                                append("Texto · ").append(sizeMb).append(" MB")
+                                                val lower = entry.name.lowercase()
+                                                when {
+                                                    lower.contains("heretic") || lower.contains("dolphin") || lower.contains("abliterated") ->
+                                                        append(" · Sin censura")
+                                                    lower.contains("2b") || lower.contains("1.7b") ->
+                                                        append(" · Razona Alto")
+                                                    lower.contains("0.8b") || lower.contains("1b") ->
+                                                        append(" · Razona Medio")
+                                                }
+                                                if (isCurrent) append(" · Activo")
+                                            },
                                             color = if (isCurrent) Emerald else TextMuted,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.sp,
                                         )
+                                        if (ramCheck.status != RamFitStatus.FITS) {
+                                            Text(
+                                                text = if (ramCheck.status == RamFitStatus.TOO_LARGE)
+                                                    "⚠ No cabe en tu RAM (~${ramCheck.estimatedRamMb} MB req.)"
+                                                else
+                                                    "⚠ Justo de RAM (~${ramCheck.estimatedRamMb} MB req.)",
+                                                color = ramWarnColor,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -180,6 +234,22 @@ fun ModelsSelectorSheet(
                 }
             }
 
+            Button(
+                onClick = {
+                    onDismiss()
+                    onSearchHuggingFace()
+                },
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97757), contentColor = Obsidian),
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                HuggingFaceLogo(size = 20.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(strings.searchHuggingFace, fontWeight = FontWeight.Bold)
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -196,7 +266,7 @@ fun ModelsSelectorSheet(
                 ) {
                     Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Importar .gguf")
+                    Text(strings.importGguf)
                 }
                 Button(
                     onClick = {
@@ -207,7 +277,7 @@ fun ModelsSelectorSheet(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Obsidian),
                 ) {
-                    Text("Descargar más", fontWeight = FontWeight.Bold)
+                    Text(strings.downloadMore, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(6.dp))

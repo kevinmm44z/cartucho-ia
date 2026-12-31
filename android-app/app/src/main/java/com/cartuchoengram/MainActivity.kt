@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -158,7 +159,9 @@ fun CartuchoEngramApp() {
     val downloadManager = remember { ModelDownloadManager(context) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var screen by remember { mutableStateOf(if (firstRun.acceptedTerms()) "main" else "terms") }
+    var screen by remember { mutableStateOf(if (firstRun.acceptedTerms()) "main" else "language") }
+    var pendingOnboardingModel by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingNotice by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf(0) }
     val tabBackStack = remember { mutableStateListOf<Int>() }
 
@@ -182,6 +185,8 @@ fun CartuchoEngramApp() {
     }
 
     var engineSettings by remember { mutableStateOf(firstRun.loadEngineSettings()) }
+    var appLanguage by remember { mutableStateOf(firstRun.appLanguage()) }
+    val appStrings = remember(appLanguage) { AppLocalization.stringsFor(appLanguage) }
     var modelName by remember { mutableStateOf("Sin modelo cargado") }
     var modelPath by remember { mutableStateOf<String?>(null) }
     var modelInfo by remember { mutableStateOf(ModelInfoSnapshot()) }
@@ -197,6 +202,7 @@ fun CartuchoEngramApp() {
     var localModels by remember { mutableStateOf<List<LocalModelEntry>>(emptyList()) }
     var localImageModels by remember { mutableStateOf<List<File>>(ImageGenManager.listLocalModels(context)) }
     var activeImageModelPath by remember { mutableStateOf<String?>(null) }
+    var activeFlow by remember { mutableStateOf<CartuchoFlow?>(null) }
     var localCartridges by remember { mutableStateOf<List<LocalCartridgeEntry>>(emptyList()) }
     var isKyberosDismissed by remember { mutableStateOf(installer.isKyberosDismissed()) }
     var deviceCaps by remember { mutableStateOf(DeviceProbe.inspect(context)) }
@@ -204,6 +210,7 @@ fun CartuchoEngramApp() {
     var settingsExpanded by remember { mutableStateOf(false) }
     var showTokenMonitor by remember { mutableStateOf(firstRun.showTokenMonitor()) }
     var showModelSelector by remember { mutableStateOf(false) }
+    var showHfSearch by remember { mutableStateOf(false) }
 
     // Local on-device TTS (0 MB extra, works completely offline)
     val tts = remember {
@@ -253,19 +260,33 @@ fun CartuchoEngramApp() {
     }
 
     suspend fun showNotice(msg: String) {
+        if (screen != "main") {
+            pendingNotice = msg
+            return
+        }
         snackbarHostState.currentSnackbarData?.dismiss()
         snackbarHostState.showSnackbar(msg)
+    }
+
+    LaunchedEffect(screen, pendingNotice) {
+        val msg = pendingNotice
+        if (screen == "main" && msg != null) {
+            pendingNotice = null
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg)
+        }
     }
 
     suspend fun activateModel(path: String, displayName: String, settings: EngineSettings = engineSettings): Boolean {
         if (isLoadingModel) return false
         loadingLabel = "Cargando $displayName..."
         isLoadingModel = true
+        val safeCtxForDevice = if (deviceCaps.totalRamMb in 1..2200) settings.nCtx.coerceAtMost(512) else settings.nCtx
         return try {
             val res = withContext(Dispatchers.IO) {
                 firstRun.setPendingModelLoad(path)
                 try {
-                    EngramNative.loadModelSafe(path, settings.nThreads, settings.nCtx)
+                    EngramNative.loadModelSafe(path, settings.nThreads, safeCtxForDevice)
                 } finally {
                     firstRun.clearPendingModelLoad()
                 }
@@ -276,11 +297,13 @@ fun CartuchoEngramApp() {
                 withContext(Dispatchers.IO) { firstRun.saveLastModelPath(path) }
                 refreshNativeStateAsync()
                 refreshCatalogsAsync()
+                isLoadingModel = false
                 showNotice("Modelo listo: $displayName (d=${modelInfo.nEmbd}, ctx=${modelInfo.ctxSize})")
                 true
             } else {
                 refreshNativeStateAsync()
                 refreshCatalogsAsync()
+                isLoadingModel = false
                 showNotice("No se pudo cargar $displayName: ${res.message}")
                 false
             }
@@ -380,7 +403,7 @@ fun CartuchoEngramApp() {
                 imported.onSuccess { file ->
                     if (!ModelDownloadManager.isValidGgufFile(file)) {
                         file.delete()
-                        snackbarHostState.showSnackbar("El archivo seleccionado no es un modelo GGUF válido")
+                        showNotice("El archivo seleccionado no es un modelo GGUF válido")
                     } else {
                         val lower = file.name.lowercase()
                         val isImageGguf = listOf("diffusion", "sd-", "sd_", "sd15", "sd_turbo", "turbo", "flux", "lcm")
@@ -400,7 +423,7 @@ fun CartuchoEngramApp() {
                         }
                     }
                 }.onFailure { err ->
-                    snackbarHostState.showSnackbar("Error al importar: ${err.message}")
+                    showNotice("Error al importar: ${err.message}")
                 }
             }
         }
@@ -415,13 +438,39 @@ fun CartuchoEngramApp() {
             onSurface = TextMain,
         ),
     ) {
+    CompositionLocalProvider(LocalAppStrings provides appStrings) {
         when (screen) {
-            "terms" -> TermsScreen {
+            "language" -> LanguagePickerScreen(
+                currentLanguage = appLanguage,
+                onLanguageSelected = {
+                    appLanguage = it
+                    firstRun.saveAppLanguage(it)
+                },
+                onContinue = {
+                    screen = "terms"
+                },
+            )
+
+            "terms" -> TermsScreen(
+                currentLanguage = appLanguage,
+                onLanguageChanged = {
+                    appLanguage = it
+                    firstRun.saveAppLanguage(it)
+                },
+            ) {
                 if (!isOpeningChat) {
                     isOpeningChat = true
                     loadingLabel = "Preparando biblioteca inicial..."
                     firstRun.acceptTerms()
-                    screen = if (localModels.isEmpty()) "download" else "main"
+                    val firstLocal = localModels.firstOrNull()
+                    if (firstLocal == null) {
+                        screen = "download"
+                    } else if (localImageModels.isEmpty()) {
+                        pendingOnboardingModel = firstLocal.path to firstLocal.name
+                        screen = "image_beta"
+                    } else {
+                        screen = "main"
+                    }
                     isOpeningChat = false
                 }
             }
@@ -431,21 +480,35 @@ fun CartuchoEngramApp() {
                 isOpeningChat = isOpeningChat || isLoadingModel,
                 onModelDownloadedAndReady = { path, name ->
                     if (!isOpeningChat && !isLoadingModel) {
-                        scope.launch {
-                            isOpeningChat = true
-                            loadingLabel = "Abriendo chat y cargando $name..."
-                            try {
-                                activateModel(path, name)
-                                screen = "main"
-                            } finally {
-                                isOpeningChat = false
-                            }
-                        }
+                        pendingOnboardingModel = path to name
+                        screen = "image_beta"
                     }
                 },
                 onSkip = {
                     if (!isOpeningChat) {
                         screen = "main"
+                    }
+                },
+            )
+
+            "image_beta" -> ImageBetaSetupScreen(
+                llmName = pendingOnboardingModel?.second ?: "Modelo LLM listo",
+                isOpeningChat = isOpeningChat || isLoadingModel,
+                onStartChat = {
+                    val chosen = pendingOnboardingModel
+                    if (!isOpeningChat && !isLoadingModel) {
+                        scope.launch {
+                            isOpeningChat = true
+                            loadingLabel = if (chosen != null) "Abriendo chat y cargando ${chosen.second}..." else "Abriendo chat..."
+                            try {
+                                if (chosen != null) {
+                                    activateModel(chosen.first, chosen.second)
+                                }
+                                screen = "main"
+                            } finally {
+                                isOpeningChat = false
+                            }
+                        }
                     }
                 },
             )
@@ -466,6 +529,15 @@ fun CartuchoEngramApp() {
                                     activeChatId = entry.id
                                     chatMessages.clear()
                                     chatMessages.addAll(entry.messages)
+                                    val isImgChat = entry.modelPath?.startsWith("image:") == true ||
+                                        entry.messages.any { !it.imagePath.isNullOrBlank() }
+                                    if (isImgChat) {
+                                        val savedPath = entry.modelPath?.removePrefix("image:")
+                                        activeImageModelPath = savedPath?.takeIf { File(it).exists() }
+                                            ?: localImageModels.firstOrNull()?.absolutePath
+                                    } else {
+                                        activeImageModelPath = null
+                                    }
                                     tab = 0
                                     scope.launch { drawerState.close() }
                                 },
@@ -581,6 +653,31 @@ fun CartuchoEngramApp() {
                                         Box(modifier = Modifier.weight(1f)) {
                                             ImageGenScreen(
                                                 deviceCaps = deviceCaps,
+                                                historyMessages = chatMessages.toList(),
+                                                onSaveTurn = { imgPrompt, imgFile, imgStatus, imgError ->
+                                                    val now = System.currentTimeMillis()
+                                                    chatMessages.add(ChatMessage("user", imgPrompt, now))
+                                                    chatMessages.add(
+                                                        ChatMessage(
+                                                            role = "assistant",
+                                                            text = imgError ?: imgStatus.ifBlank { "Imagen generada" },
+                                                            timestamp = now + 1,
+                                                            imagePath = imgFile?.absolutePath,
+                                                        ),
+                                                    )
+                                                    val firstUser = chatMessages.firstOrNull { it.role == "user" }?.text ?: "Imagen"
+                                                    val entry = ChatEntry(
+                                                        id = activeChatId,
+                                                        title = firstUser.take(42),
+                                                        modelPath = "image:${activeImageModelPath ?: ""}",
+                                                        messages = chatMessages.toList(),
+                                                        updatedAt = now + 1,
+                                                    )
+                                                    scope.launch {
+                                                        withContext(Dispatchers.IO) { history.saveChat(entry) }
+                                                        chatHistoryList = withContext(Dispatchers.IO) { history.listChats() }
+                                                    }
+                                                },
                                                 onNotify = { msg -> scope.launch { showNotice(msg) } },
                                             )
                                         }
@@ -647,6 +744,29 @@ fun CartuchoEngramApp() {
                                             }
                                         }
                                     },
+                                    activeFlow = activeFlow,
+                                    onClearFlow = { activeFlow = null },
+                                )
+
+                                5 -> FlowsScreen(
+                                    deviceCaps = deviceCaps,
+                                    onUseFlowInChat = { flow ->
+                                        activeFlow = flow
+                                        activeImageModelPath = null
+                                        tab = 0
+                                        scope.launch { showNotice("Flujo activo en chat: ${flow.name}") }
+                                    },
+                                    onOpenImageGen = {
+                                        val sdModel = localImageModels.firstOrNull()
+                                        if (sdModel != null) {
+                                            activeImageModelPath = sdModel.absolutePath
+                                            tab = 0
+                                        } else {
+                                            showModelSelector = true
+                                            scope.launch { showNotice("Descarga un modelo de imagen desde el selector +") }
+                                        }
+                                    },
+                                    onNotify = { msg -> scope.launch { showNotice(msg) } },
                                 )
 
                                 1 -> ForgeScreen(
@@ -702,6 +822,9 @@ fun CartuchoEngramApp() {
                                     },
                                     onImportLocalGguf = {
                                         ggufPicker.launch(arrayOf("application/octet-stream", "*/*"))
+                                    },
+                                    onSearchHuggingFace = {
+                                        showHfSearch = true
                                     },
                                     onActivateCartridge = { entry ->
                                         scope.launch { activateCartridge(entry.path, entry.name) }
@@ -816,6 +939,11 @@ fun CartuchoEngramApp() {
                                         }
                                     },
                                     onOpenForge = { navigateToTab(1) },
+                                    currentLanguage = appLanguage,
+                                    onLanguageChanged = {
+                                        appLanguage = it
+                                        firstRun.saveAppLanguage(it)
+                                    },
                                 )
                             }
 
@@ -836,6 +964,11 @@ fun CartuchoEngramApp() {
                                     onTokenMonitorChanged = {
                                         showTokenMonitor = it
                                         firstRun.saveShowTokenMonitor(it)
+                                    },
+                                    currentLanguage = appLanguage,
+                                    onLanguageChanged = {
+                                        appLanguage = it
+                                        firstRun.saveAppLanguage(it)
                                     },
                                 )
                             }
@@ -859,8 +992,25 @@ fun CartuchoEngramApp() {
                                     onImportLocal = {
                                         ggufPicker.launch(arrayOf("application/octet-stream", "*/*"))
                                     },
+                                    onSearchHuggingFace = {
+                                        showHfSearch = true
+                                    },
                                     onOpenLibrary = { navigateToTab(2) },
                                     onDismiss = { showModelSelector = false },
+                                )
+                            }
+
+                            if (showHfSearch) {
+                                HuggingFaceSearchDialog(
+                                    manager = downloadManager,
+                                    onModelDownloaded = { path, name ->
+                                        scope.launch {
+                                            showNotice("Modelo descargado e importado: $name")
+                                            refreshCatalogsAsync()
+                                            activateModel(path, name)
+                                        }
+                                    },
+                                    onDismiss = { showHfSearch = false },
                                 )
                             }
 
@@ -910,6 +1060,7 @@ fun CartuchoEngramApp() {
             }
         }
     }
+    }
 }
 
 @Composable
@@ -917,13 +1068,14 @@ private fun CleanBottomBar(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
 ) {
+    val strings = LocalAppStrings.current
     val barBg = Color(0xFF161618)
     val inactive = Color(0xFF8E8E93)
-    // Only the 2 essential primary destinations (ChatGPT / Claude / Signal style).
-    // Biblioteca & Forja live cleanly inside Menu (☰) and Ajustes.
+    // Only the essential primary destinations.
     val items = listOf(
-        Triple(0, "Chat", if (selectedTab == 0) Icons.Rounded.ChatBubble else Icons.Rounded.ChatBubbleOutline),
-        Triple(3, "Ajustes", Icons.Rounded.Settings),
+        Triple(0, strings.navChat, if (selectedTab == 0) Icons.Rounded.ChatBubble else Icons.Rounded.ChatBubbleOutline),
+        Triple(5, strings.navFlows, Icons.Rounded.Widgets),
+        Triple(3, strings.navSettings, Icons.Rounded.Settings),
     )
 
     Column(
@@ -994,7 +1146,18 @@ fun FirstModelDownloadScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val model = remember { manager.catalog.first { it.recommended } }
+    val curatedModels = remember {
+        manager.catalog.filter {
+            it.fileName in setOf(
+                "Qwen3.5-2B-Q4_K_M.gguf",
+                "Qwen3.5-2B-Heretic.i1-Q4_K_M.gguf",
+                "Qwen3.5-0.8B-Q4_K_M.gguf",
+                "Dolphin3.0-Llama3.2-1B-Q4_K_M.gguf",
+            )
+        }
+    }
+    var selectedModel by remember { mutableStateOf(curatedModels.first()) }
+    val model = selectedModel
     val state by manager.state(model).collectAsState()
     val caps = remember { DeviceProbe.inspect(context) }
 
@@ -1008,7 +1171,16 @@ fun FirstModelDownloadScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Spacer(Modifier.height(8.dp))
-        Text("Asistente interactivo · 100% offline", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Paso 2 de 3 · 100% offline", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            TextButton(onClick = onSkip, enabled = !isOpeningChat) {
+                Text("Omitir", color = Color(0xFFD97757), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
         Text(
             text = "Prepara tu motor de IA local",
             style = MaterialTheme.typography.headlineSmall,
@@ -1031,11 +1203,50 @@ fun FirstModelDownloadScreen(
             }
         }
         Text(
-            text = "${model.name} (~${model.sizeMb} MB, Q4_K_M = comprimido en 4 bits para caber en celular) es compatible con el cartucho precargado Kyberos Manual (d=1024). Inicia en «No razonar» para respuestas rápidas.",
+            text = "Elige tu modelo inicial (puedes cambiarlo después desde el botón +):",
             style = MaterialTheme.typography.bodySmall,
             color = TextMuted,
             lineHeight = 19.sp,
         )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            curatedModels.forEach { option ->
+                val isSelected = option.fileName == selectedModel.fileName
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) Cyan.copy(alpha = 0.12f) else CardSurface,
+                    border = BorderStroke(1.dp, if (isSelected) Cyan else Border),
+                    modifier = Modifier.fillMaxWidth().clickable { selectedModel = option },
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(option.name, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            StatusBadge(option.category, if (option.category == "Sin censura") Color(0xFFF59E0B) else Cyan)
+                        }
+                        Text(
+                            "~${option.sizeMb} MB · Razonamiento: ${option.reasoningLevel} · ${option.description}",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = CardSurface,
+            border = BorderStroke(1.dp, Border),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Cartucho IA también genera imágenes (Beta)", color = Emerald, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(
+                    "Primero descarga un modelo de texto (LLM). Después, en la biblioteca de modelos podrás descargar los modelos de generación de imágenes Beta.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
         if (isOpeningChat) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
@@ -1073,21 +1284,48 @@ fun FirstModelDownloadScreen(
                     is ModelDownloadState.Downloading -> {
                         val mb = s.downloadedBytes / (1024 * 1024)
                         val totalMb = (s.totalBytes / (1024 * 1024)).coerceAtLeast(model.sizeMb.toLong())
-                        LinearProgressIndicator(
-                            progress = { s.percent / 100f },
-                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                            color = Cyan,
-                            trackColor = Border,
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${s.percent}% · $mb / $totalMb MB", color = TextMain, fontSize = 13.sp)
-                            Text(
-                                text = "Cancelar",
-                                color = ErrorRed,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clickable { manager.cancel(model) },
-                            )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Obsidian,
+                            border = BorderStroke(1.dp, Color(0xFFD97757).copy(alpha = 0.7f)),
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = Color(0xFFD97757),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Text(
+                                        "Descargando ${model.name}…",
+                                        color = TextMain,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { s.percent / 100f },
+                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                                    color = Color(0xFFD97757),
+                                    trackColor = Border,
+                                )
+                                Text(
+                                    "No cierres la app mientras termina la descarga. Al finalizar pasaremos al paso 3 (Imágenes Beta).",
+                                    color = TextMuted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${s.percent}% · $mb / $totalMb MB", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "Cancelar",
+                                        color = ErrorRed,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable { manager.cancel(model) },
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -1267,6 +1505,8 @@ fun ChatScreen(
     onOpenSettings: () -> Unit,
     onTelemetryUpdated: () -> Unit,
     onPersistMessages: () -> Unit,
+    activeFlow: CartuchoFlow? = null,
+    onClearFlow: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -1275,8 +1515,84 @@ fun ChatScreen(
     var isGenerating by remember { mutableStateOf(false) }
     var monitorExpanded by remember { mutableStateOf(false) }
     var showImageStudio by remember { mutableStateOf(false) }
+    var isAgentImageGen by remember { mutableStateOf(false) }
+    var agentImgPhase by remember { mutableStateOf("Preparando imagen...") }
+    var agentImgFraction by remember { mutableStateOf(0.05f) }
+    var agentImgStep by remember { mutableStateOf(0) }
+    var agentImgTotal by remember { mutableStateOf(6) }
+    var agentImgPreview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val ctxForImg = LocalContext.current
     val imgCaps = remember { DeviceProbe.inspect(ctxForImg) }
+
+    suspend fun runInlineImageAgent(imagePrompt: String, responseIdx: Int) {
+        val sdModels = withContext(Dispatchers.IO) { ImageGenManager.listLocalModels(ctxForImg) }
+        val sdModel = sdModels.firstOrNull()
+        val sdBin = withContext(Dispatchers.IO) { ImageGenManager.findSdBinary(ctxForImg) }
+        if (sdModel == null || sdBin == null) {
+            if (responseIdx < messages.size) {
+                messages[responseIdx] = messages[responseIdx].copy(
+                    text = "Para generar imágenes sin conexión en el chat, primero descarga **Stable Diffusion 1.5 (Q4_0)** desde el botón **`+`** arriba.",
+                )
+            }
+            isGenerating = false
+            isAgentImageGen = false
+            onPersistMessages()
+            return
+        }
+        isAgentImageGen = true
+        agentImgPhase = "Cargando modelo de imagen..."
+        agentImgFraction = 0.05f
+        agentImgStep = 0
+        agentImgTotal = 6
+        agentImgPreview = null
+        if (responseIdx < messages.size) {
+            messages[responseIdx] = messages[responseIdx].copy(text = "Generando imagen: *$imagePrompt*...")
+        }
+        val res = ImageGenManager.generate(
+            context = ctxForImg,
+            modelFile = sdModel,
+            prompt = imagePrompt,
+            width = 256,
+            height = 256,
+            steps = 6,
+            cfgScale = 7.0f,
+            threads = EngineSettings.defaultThreads(),
+            onProgress = { p ->
+                scope.launch(Dispatchers.Main) {
+                    agentImgPhase = p.phase
+                    agentImgFraction = p.fraction
+                    agentImgStep = p.step
+                    agentImgTotal = p.totalSteps.coerceAtLeast(1)
+                    val pf = p.previewFile
+                    if (pf != null && pf.exists() && pf.length() > 128L) {
+                        val bmp = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val bytes = pf.readBytes()
+                                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            }.getOrNull()
+                        }
+                        if (bmp != null) agentImgPreview = bmp
+                    }
+                }
+            },
+            onLog = {},
+        )
+        isAgentImageGen = false
+        agentImgPreview = null
+        if (responseIdx < messages.size) {
+            if (res.success && res.imageFile != null) {
+                messages[responseIdx] = messages[responseIdx].copy(
+                    text = "Imagen lista (${res.message}) · *$imagePrompt*",
+                    imagePath = res.imageFile.absolutePath,
+                )
+            } else {
+                messages[responseIdx] = messages[responseIdx].copy(text = res.message.ifBlank { "No se pudo crear la imagen" })
+            }
+        }
+        isGenerating = false
+        onTelemetryUpdated()
+        onPersistMessages()
+    }
 
     if (showImageStudio) {
         BackHandler { showImageStudio = false }
@@ -1315,7 +1631,10 @@ fun ChatScreen(
     fun sendPrompt(rawPrompt: String, compareOnOff: Boolean = false) {
         val prompt = rawPrompt.trim()
         if (prompt.isEmpty() || isGenerating) return
-        if (modelPath == null || !modelInfo.loaded) return
+        if (modelPath == null || !modelInfo.loaded) {
+            val directImg = AgentRouter.extractDirectImagePrompt(prompt)
+            if (directImg == null) return
+        }
 
         val priorHistory = messages.toList()
         messages.add(ChatMessage("user", prompt, System.currentTimeMillis()))
@@ -1323,6 +1642,13 @@ fun ChatScreen(
         val responseIdx = messages.lastIndex
         inputText = ""
         isGenerating = true
+
+        // Only direct-route image generation when the user explicitly asks to draw an image
+        val directImagePrompt = if (!compareOnOff) AgentRouter.extractDirectImagePrompt(prompt) else null
+        if (directImagePrompt != null) {
+            scope.launch { runInlineImageAgent(directImagePrompt, responseIdx) }
+            return
+        }
 
         scope.launch {
             val activeCartForPrompt = if (cartridgeEnabled && telemetry.cartridgeLoaded) cartridgeName else null
@@ -1386,36 +1712,63 @@ fun ChatScreen(
                 return@launch
             }
 
+            val hasImgTool = withContext(Dispatchers.IO) {
+                ImageGenManager.findSdBinary(ctxForImg) != null && ImageGenManager.listLocalModels(ctxForImg).isNotEmpty()
+            }
+            val lowerModel = modelName.lowercase()
+            val isTinyRetroModel = lowerModel.contains("0.5b") ||
+                lowerModel.contains("360m") ||
+                lowerModel.contains("135m") ||
+                lowerModel.contains("smol")
             val formattedPrompt = PromptBuilder.buildConversationPrompt(
                 history = priorHistory,
                 latestUserPrompt = prompt,
-                enableThinking = engineSettings.enableThinking,
-                systemProfile = engineSettings.systemProfile,
+                enableThinking = if (isTinyRetroModel) false else engineSettings.enableThinking,
+                systemProfile = if (activeFlow != null) SystemEngramProfile.PROMPT.id else engineSettings.systemProfile,
                 activeCartridgeName = activeCartForPrompt,
                 flashContext = if (cartridgeEnabled && engineSettings.systemProfile == SystemEngramProfile.CARTUCHO.id) flashHit.combinedText.ifBlank { null } else null,
-                customPrompt = engineSettings.customPrompt,
+                customPrompt = activeFlow?.systemPrompt?.ifBlank { null } ?: engineSettings.customPrompt,
+                hasImageTool = hasImgTool,
+                compactForTinyModel = isTinyRetroModel,
             )
 
-            val tokenBuffer = StringBuilder()
+            val tokenBuffer = StringBuilder(if (engineSettings.enableThinking) "<think>\n" else "")
             val bufferLock = Any()
             var lastUiFlush = 0L
+            var guardTriggeredReason: String? = null
 
+            val reqMaxTokens = when {
+                AgentRouter.isWebPageRequest(prompt) -> maxOf(engineSettings.maxTokens, 640)
+                isTinyRetroModel -> 96
+                else -> maxOf(engineSettings.maxTokens, 512)
+            }
             val finalResult = withContext(Dispatchers.IO) {
                 EngramNative.nativeGenerateStream(
                     formattedPrompt,
                     engineSettings.temperature,
-                    engineSettings.maxTokens,
+                    reqMaxTokens,
                     engineSettings.nThreads,
                     engineSettings.enableThinking,
                     NativeGenerationCallback { piece ->
                         var snapshot: String? = null
+                        var stopForLoop = false
                         val now = System.currentTimeMillis()
                         synchronized(bufferLock) {
                             tokenBuffer.append(piece)
-                            if (now - lastUiFlush >= 65L) {
+                            if (engineSettings.enableThinking && guardTriggeredReason == null) {
+                                val check = ThinkingGuard.check(tokenBuffer.toString())
+                                if (check.shouldStop) {
+                                    guardTriggeredReason = check.reason
+                                    stopForLoop = true
+                                }
+                            }
+                            if (now - lastUiFlush >= 65L || stopForLoop) {
                                 lastUiFlush = now
                                 snapshot = tokenBuffer.toString()
                             }
+                        }
+                        if (stopForLoop) {
+                            EngramNative.nativeStopGeneration()
                         }
                         if (snapshot != null) {
                             val textToShow = snapshot!!
@@ -1429,13 +1782,161 @@ fun ChatScreen(
                 )
             }
             val finalSnapshot = synchronized(bufferLock) { tokenBuffer.toString() }
-            if (responseIdx < messages.size) {
-                val text = when {
-                    finalSnapshot.isNotBlank() -> finalSnapshot
-                    finalResult.isNotBlank() -> finalResult
-                    else -> "No se generó respuesta (verifica el modelo en Biblioteca)."
+            var rawText = when {
+                finalSnapshot.isNotBlank() -> finalSnapshot
+                finalResult.isNotBlank() -> finalResult
+                else -> "No se generó respuesta (verifica el modelo en Biblioteca)."
+            }
+
+            // If ThinkingGuard stopped a runaway/hallucinating <think> loop, close </think> and force a clean final answer!
+            val loopReason = guardTriggeredReason
+            if (loopReason != null) {
+                val partialThink = splitThinkingContent(rawText).first
+                val closedPrefix = "<think>$partialThink\n\n[$loopReason]</think>\n\n"
+                if (responseIdx < messages.size) {
+                    messages[responseIdx] = messages[responseIdx].copy(text = closedPrefix)
                 }
-                messages[responseIdx] = messages[responseIdx].copy(text = text)
+                val forcedAnswerPrompt = buildString {
+                    append("<|im_start|>system\nResponde directamente en español de forma clara y concisa. NO uses <think>.<|im_end|>\n")
+                    append("<|im_start|>user\n").append(prompt).append("<|im_end|>\n")
+                    append("<|im_start|>assistant\n<think>\n\n</think>\n\n")
+                }
+                val aBuf = StringBuilder(closedPrefix)
+                val aLock = Any()
+                var aFlush = 0L
+                val forcedFinal = withContext(Dispatchers.IO) {
+                    EngramNative.nativeGenerateStream(
+                        forcedAnswerPrompt,
+                        0.2f,
+                        220,
+                        engineSettings.nThreads,
+                        false,
+                        NativeGenerationCallback { piece ->
+                            var snap: String? = null
+                            val now = System.currentTimeMillis()
+                            synchronized(aLock) {
+                                aBuf.append(piece)
+                                if (now - aFlush >= 65L) { aFlush = now; snap = aBuf.toString() }
+                            }
+                            if (snap != null) {
+                                scope.launch(Dispatchers.Main) {
+                                    if (responseIdx < messages.size) {
+                                        messages[responseIdx] = messages[responseIdx].copy(text = snap!!)
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                rawText = synchronized(aLock) { aBuf.toString() }.ifBlank { closedPrefix + forcedFinal }
+            }
+            // Only trigger tools emitted OUTSIDE <think>...</think> (never accidentally from internal monologue)
+            val answerOnly = PromptBuilder.stripThinking(rawText)
+            val toolImagePrompt = AgentRouter.extractToolTagPrompt(answerOnly)
+            if (toolImagePrompt != null) {
+                runInlineImageAgent(toolImagePrompt, responseIdx)
+                return@launch
+            }
+            // Real 2-step Agentic Tool Loop: LLM requested a tool -> run real Android/STEM tool -> feed real result back to LLM!
+            val toolCmd = AgentRouter.extractToolTagCommand(answerOnly)
+            val toolCalc = AgentRouter.extractToolTagCalc(answerOnly)
+            val toolBalance = AgentRouter.extractToolTagBalance(answerOnly)
+            val toolSolve = AgentRouter.extractToolTagSolve(answerOnly)
+            val toolDerive = AgentRouter.extractToolTagDerive(answerOnly)
+            val toolIntegrate = AgentRouter.extractToolTagIntegrate(answerOnly)
+            val wantsDevice = AgentRouter.hasDeviceInfoTag(answerOnly)
+            if (toolCmd != null || toolCalc != null || toolBalance != null || toolSolve != null || toolDerive != null || toolIntegrate != null || wantsDevice) {
+                // Preserve Step 1 thinking chain and emit a distinct <tool_trace> card so tool execution is clearly separated from the final answer
+                val prevThink = splitThinkingContent(rawText).first
+                val toolLabel = when {
+                    toolCmd != null -> "run_cmd: $toolCmd"
+                    toolCalc != null -> "calc: $toolCalc"
+                    toolBalance != null -> "balance: $toolBalance"
+                    toolSolve != null -> "solve: $toolSolve"
+                    toolDerive != null -> "derive: $toolDerive"
+                    toolIntegrate != null -> "integrate: $toolIntegrate"
+                    else -> "device_info"
+                }
+                val runningHeader = buildString {
+                    if (prevThink.isNotEmpty()) append("<think>").append(prevThink).append("</think>")
+                    append("<tool_trace>Ejecutando ").append(toolLabel).append("…</tool_trace>")
+                }
+                if (responseIdx < messages.size) {
+                    messages[responseIdx] = messages[responseIdx].copy(text = runningHeader)
+                }
+                val toolOutput = withContext(Dispatchers.IO) {
+                    when {
+                        toolCmd != null -> AndroidAgentTools.executeCommand(ctxForImg, toolCmd).output
+                        toolCalc != null -> AndroidAgentTools.executeCommand(ctxForImg, "calc $toolCalc").output
+                        toolBalance != null -> StemSolverEngine.balanceChemicalEquation(toolBalance)
+                        toolSolve != null -> StemSolverEngine.solveEquation(toolSolve)
+                        toolDerive != null -> StemSolverEngine.differentiatePolynomial(toolDerive)
+                        toolIntegrate != null -> StemSolverEngine.integratePolynomial(toolIntegrate)
+                        else -> AndroidAgentTools.inspectDeviceReport(ctxForImg)
+                    }
+                }
+                val doneHeader = buildString {
+                    if (prevThink.isNotEmpty()) append("<think>").append(prevThink).append("</think>")
+                    append("<tool_trace>").append(toolLabel).append("\n").append(toolOutput.take(600)).append("</tool_trace>")
+                }
+                if (responseIdx < messages.size) {
+                    messages[responseIdx] = messages[responseIdx].copy(text = doneHeader)
+                }
+                val followUpPrompt = buildString {
+                    append("<|im_start|>system\nEres un tutor claro y preciso en español. Usa ÚNICAMENTE el resultado exacto devuelto por la herramienta local. Explica brevemente en máximo 4 líneas y termina siempre con el resultado final completo. Prohibido inventar coeficientes distintos, símbolos '?' o pasos que contradigan la herramienta.<|im_end|>\n")
+                    append("<|im_start|>user\n").append(prompt).append("\n\n[Resultado real de herramienta local]:\n").append(toolOutput.take(900)).append("<|im_end|>\n")
+                    append("<|im_start|>assistant\n")
+                    if (!engineSettings.enableThinking) append("<think>\n\n</think>\n\n")
+                }
+                val fBuf = StringBuilder(doneHeader)
+                val fLock = Any()
+                var fFlush = 0L
+                val followFinal = withContext(Dispatchers.IO) {
+                    EngramNative.nativeGenerateStream(
+                        followUpPrompt,
+                        0.1f,
+                        maxOf(engineSettings.maxTokens, 448).coerceAtMost(512),
+                        engineSettings.nThreads,
+                        engineSettings.enableThinking,
+                        NativeGenerationCallback { piece ->
+                            var snap: String? = null
+                            val now = System.currentTimeMillis()
+                            synchronized(fLock) {
+                                fBuf.append(piece)
+                                if (now - fFlush >= 65L) { fFlush = now; snap = fBuf.toString() }
+                            }
+                            if (snap != null) {
+                                scope.launch(Dispatchers.Main) {
+                                    if (responseIdx < messages.size) {
+                                        messages[responseIdx] = messages[responseIdx].copy(text = snap!!)
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                val finalAnswer = synchronized(fLock) { fBuf.toString() }.ifBlank { doneHeader + followFinal }
+                val strippedFinal = AgentRouter.stripToolTags(finalAnswer)
+                val visibleAfterTool = strippedFinal
+                    .replace(Regex("""<tool_trace>.*?</tool_trace>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), "")
+                    .replace(Regex("""<think>.*?</think>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), "")
+                    .trim()
+                val guaranteedFinal = if (visibleAfterTool.isBlank()) {
+                    // Never leave the user staring at only the tool box — always add a clear direct answer!
+                    "$doneHeader\n\nResultado: $toolOutput"
+                } else {
+                    strippedFinal
+                }
+                if (responseIdx < messages.size) {
+                    messages[responseIdx] = messages[responseIdx].copy(text = guaranteedFinal)
+                }
+                isGenerating = false
+                onTelemetryUpdated()
+                onPersistMessages()
+                return@launch
+            }
+            if (responseIdx < messages.size) {
+                messages[responseIdx] = messages[responseIdx].copy(text = AgentRouter.stripToolTags(rawText).ifBlank { rawText })
             }
             isGenerating = false
             onTelemetryUpdated()
@@ -1492,6 +1993,21 @@ fun ChatScreen(
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // One-tap Thinking / Chain-of-Thought pill (right in Chat header!)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (engineSettings.enableThinking) Cyan.copy(alpha = 0.16f) else CardSurface,
+                border = BorderStroke(1.dp, if (engineSettings.enableThinking) Cyan else Border),
+                modifier = Modifier.clickable { onToggleThinking(!engineSettings.enableThinking) },
+            ) {
+                Text(
+                    text = if (engineSettings.enableThinking) "Pensar ON" else "Pensar",
+                    color = if (engineSettings.enableThinking) Cyan else TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
             // Global (+) button inside Chat to switch/import/download models
@@ -1737,6 +2253,7 @@ fun ChatScreen(
                     val isLastAssistant = msg.role == "assistant" && msg === messages.lastOrNull()
                     MessageBubble(
                         msg = msg,
+                        isStreaming = isGenerating && isLastAssistant,
                         onCopy = {
                             clipboard.setText(AnnotatedString(PromptBuilder.stripThinking(msg.text)))
                             onNotify("Respuesta copiada")
@@ -1756,12 +2273,104 @@ fun ChatScreen(
                         } else null,
                     )
                 }
+                if (isAgentImageGen) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = CardSurface,
+                            border = BorderStroke(1.dp, Border),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(agentImgPhase, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${(agentImgFraction * 100f).toInt().coerceIn(0, 100)}%", color = TextMuted, fontSize = 12.sp)
+                                }
+                                LinearProgressIndicator(
+                                    progress = { agentImgFraction.coerceIn(0.02f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                                    color = Cyan,
+                                    trackColor = Border,
+                                )
+                                agentImgPreview?.let { bmp ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(220.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(ElevatedSurface),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "Vista previa en vivo",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Obsidian.copy(alpha = 0.78f),
+                                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                                        ) {
+                                            Text(
+                                                text = if (agentImgStep > 0) "En vivo · Paso $agentImgStep/$agentImgTotal" else "En vivo",
+                                                color = Cyan,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
         Spacer(Modifier.height(8.dp))
 
         // Ultra-clean composer row (no duplicate Image button — UI adapts to selected model automatically!)
+        if (activeFlow != null) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, Border),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Widgets, contentDescription = null, tint = Cyan, modifier = Modifier.size(14.dp))
+                        Text("Flujo: ${activeFlow.name}", color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (activeFlow.quickPrompt.isNotBlank()) {
+                            Text(
+                                text = "Probar",
+                                color = Color(0xFF34D399),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { inputText = activeFlow.quickPrompt },
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Quitar flujo",
+                            tint = TextMuted,
+                            modifier = Modifier.size(16.dp).clickable { onClearFlow() },
+                        )
+                    }
+                }
+            }
+        }
         HorizontalDivider(color = Border, thickness = 0.5.dp)
         Spacer(Modifier.height(8.dp))
         Row(
@@ -1786,7 +2395,14 @@ fun ChatScreen(
 
             if (isGenerating) {
                 FilledIconButton(
-                    onClick = { EngramNative.nativeStopGeneration() },
+                    onClick = {
+                        if (isAgentImageGen) {
+                            ImageGenManager.stopGeneration()
+                            agentImgPhase = "Deteniendo..."
+                        } else {
+                            EngramNative.nativeStopGeneration()
+                        }
+                    },
                     modifier = Modifier.size(44.dp),
                     shape = RoundedCornerShape(8.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = ErrorRed, contentColor = TextMain),
@@ -1828,19 +2444,37 @@ private fun splitThinkingContent(raw: String): Pair<String, String> {
     }
 }
 
+private fun splitToolTraceContent(raw: String): Pair<String, String> {
+    val startIdx = raw.indexOf("<tool_trace>")
+    if (startIdx == -1) return "" to raw
+    val endIdx = raw.indexOf("</tool_trace>", startIdx + 12)
+    return if (endIdx == -1) {
+        raw.substring(startIdx + 12).trim() to raw.substring(0, startIdx).trim()
+    } else {
+        val trace = raw.substring(startIdx + 12, endIdx).trim()
+        val rest = (raw.substring(0, startIdx) + raw.substring(endIdx + 13)).trim()
+        trace to rest
+    }
+}
+
 @Composable
 fun MessageBubble(
     msg: ChatMessage,
+    isStreaming: Boolean = false,
     onCopy: (() -> Unit)? = null,
     onSpeak: (() -> Unit)? = null,
     onStopSpeak: (() -> Unit)? = null,
     onRegenerate: (() -> Unit)? = null,
 ) {
     val isUser = msg.role == "user"
-    val (thinkingText, answerText) = remember(msg.text, isUser) {
+    val (thinkingText, afterThink) = remember(msg.text, isUser) {
         if (isUser) "" to msg.text else splitThinkingContent(msg.text)
     }
+    val (toolTraceText, answerText) = remember(afterThink, isUser) {
+        if (isUser) "" to afterThink else splitToolTraceContent(afterThink)
+    }
     var thinkingExpanded by remember { mutableStateOf(true) }
+    var toolExpanded by remember { mutableStateOf(true) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1866,10 +2500,11 @@ fun MessageBubble(
                 )
                 if (!isUser && thinkingText.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
+                    val isStillThinking = isStreaming && answerText.isEmpty()
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = Obsidian,
-                        border = BorderStroke(1.dp, Cyan.copy(alpha = 0.3f)),
+                        border = BorderStroke(1.dp, Cyan.copy(alpha = if (isStillThinking) 0.5f else 0.25f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { thinkingExpanded = !thinkingExpanded },
@@ -1880,12 +2515,28 @@ fun MessageBubble(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = "Razonamiento en tiempo real",
-                                    color = Cyan,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (isStillThinking) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            color = Cyan,
+                                            strokeWidth = 1.6.dp,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isStillThinking) {
+                                            "Razonando en vivo…"
+                                        } else {
+                                            "Razonamiento (${thinkingText.length} chars)"
+                                        },
+                                        color = Cyan,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                                 Icon(
                                     imageVector = if (thinkingExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = null,
@@ -1895,27 +2546,136 @@ fun MessageBubble(
                             }
                             if (thinkingExpanded) {
                                 Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = thinkingText,
-                                    color = TextMuted,
-                                    fontSize = 12.sp,
-                                    lineHeight = 17.sp,
+                                androidx.compose.foundation.text.selection.SelectionContainer {
+                                    Text(
+                                        text = thinkingText,
+                                        color = TextMuted,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!isUser && toolTraceText.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    val isRunningTool = toolTraceText.startsWith("Ejecutando ") && answerText.isEmpty()
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Obsidian,
+                        border = BorderStroke(1.dp, (if (isRunningTool) Amber else Emerald).copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { toolExpanded = !toolExpanded },
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (isRunningTool) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            color = Amber,
+                                            strokeWidth = 1.6.dp,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isRunningTool) "Ejecutando herramienta…" else "Herramienta ejecutada",
+                                        color = if (isRunningTool) Amber else Emerald,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (toolExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = if (isRunningTool) Amber else Emerald,
+                                    modifier = Modifier.size(16.dp),
                                 )
+                            }
+                            if (toolExpanded) {
+                                Spacer(Modifier.height(4.dp))
+                                androidx.compose.foundation.text.selection.SelectionContainer {
+                                    Text(
+                                        text = toolTraceText.replace("**", "").replace("`", ""),
+                                        color = TextMuted,
+                                        fontSize = 11.sp,
+                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                        lineHeight = 16.sp,
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = when {
-                        answerText.isNotEmpty() -> answerText
-                        thinkingText.isNotEmpty() -> "Razonando..."
-                        else -> "Generando..."
-                    },
-                    color = TextMain,
-                    fontSize = 15.sp,
-                    lineHeight = 21.sp,
-                )
+                if (!isUser && !msg.imagePath.isNullOrBlank()) {
+                    val savedBmp = remember(msg.imagePath) {
+                        runCatching {
+                            val f = java.io.File(msg.imagePath)
+                            if (f.exists() && f.length() > 128L) {
+                                val bytes = f.readBytes()
+                                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            } else null
+                        }.getOrNull()
+                    }
+                    if (savedBmp != null) {
+                        Image(
+                            bitmap = savedBmp.asImageBitmap(),
+                            contentDescription = "Imagen generada",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 200.dp, max = 320.dp)
+                                .clip(RoundedCornerShape(10.dp)),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+                if (isUser) {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(
+                            text = answerText,
+                            color = TextMain,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                        )
+                    }
+                } else {
+                    if (answerText.isEmpty()) {
+                        if (isStreaming) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    color = Cyan,
+                                    strokeWidth = 1.8.dp,
+                                )
+                                Text(
+                                    text = if (thinkingText.isNotEmpty()) {
+                                        "Razonando antes de responder…"
+                                    } else {
+                                        "Cargando y preparando respuesta…"
+                                    },
+                                    color = TextMuted,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                        }
+                    } else {
+                        MarkdownText(markdown = answerText)
+                    }
+                }
                 if (!isUser && msg.text.isNotBlank() && onCopy != null) {
                     Spacer(Modifier.height(6.dp))
                     Row(
@@ -2147,6 +2907,7 @@ fun LibraryScreen(
     onActivateModel: (String, String) -> Unit,
     onDeleteModel: (String) -> Unit,
     onImportLocalGguf: () -> Unit,
+    onSearchHuggingFace: () -> Unit = {},
     onActivateCartridge: (LocalCartridgeEntry) -> Unit,
     onDeleteCartridge: (LocalCartridgeEntry) -> Unit,
     onImportEngramTree: (Uri) -> Unit,
@@ -2235,6 +2996,7 @@ fun LibraryScreen(
                 model = model,
                 state = state,
                 isActive = activeModelPath != null && File(activeModelPath).name == model.fileName,
+                deviceCaps = deviceCaps,
                 onDownload = { onDownloadAndActivate(model) },
                 onUse = { path -> onActivateModel(path, model.name) },
                 onDelete = {
@@ -2252,23 +3014,47 @@ fun LibraryScreen(
             }
             items(customImportedModels, key = { it.path }) { entry ->
                 val isActive = entry.path == activeModelPath
-                val sizeMb = entry.sizeBytes / (1024 * 1024)
+                val sizeMb = (entry.sizeBytes / (1024 * 1024)).toInt()
+                val ramCheck = deviceCaps.assessModelRam(sizeMb)
+                val ramColor = when (ramCheck.status) {
+                    RamFitStatus.FITS -> Emerald
+                    RamFitStatus.TIGHT -> Amber
+                    RamFitStatus.TOO_LARGE -> ErrorRed
+                }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = CardSurface,
-                    border = BorderStroke(1.dp, if (isActive) Cyan else Border),
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isActive -> Cyan
+                            ramCheck.status == RamFitStatus.TOO_LARGE -> ErrorRed.copy(alpha = 0.7f)
+                            ramCheck.status == RamFitStatus.TIGHT -> Amber.copy(alpha = 0.6f)
+                            else -> Border
+                        },
+                    ),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(entry.name, color = TextMain, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "$sizeMb MB · GGUF v${if (entry.ggufVersion > 0) entry.ggufVersion else "?"} · ${entry.tensorCount} tensores",
                                 color = TextMuted,
                                 fontSize = 12.sp,
+                            )
+                            Text(
+                                text = when (ramCheck.status) {
+                                    RamFitStatus.FITS -> "✓ ${ramCheck.shortBadge} (~${ramCheck.estimatedRamMb} MB)"
+                                    RamFitStatus.TIGHT -> "⚠ ${ramCheck.shortBadge} (~${ramCheck.estimatedRamMb} MB)"
+                                    RamFitStatus.TOO_LARGE -> "⚠ ${ramCheck.shortBadge} (~${ramCheck.estimatedRamMb} MB req.)"
+                                },
+                                color = ramColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                         if (isActive) {
@@ -2276,7 +3062,10 @@ fun LibraryScreen(
                         } else {
                             Button(
                                 onClick = { onActivateModel(entry.path, entry.name) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (ramCheck.status == RamFitStatus.TOO_LARGE) ErrorRed else Cyan,
+                                    contentColor = Obsidian,
+                                ),
                             ) { Text("Usar", fontWeight = FontWeight.Bold) }
                         }
                         IconButton(onClick = { onDeleteModel(entry.path) }) {
@@ -2502,6 +3291,19 @@ fun LibraryScreen(
                     Button(
                         onClick = {
                             showAddMenu = false
+                            onSearchHuggingFace()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97757), contentColor = Obsidian),
+                    ) {
+                        HuggingFaceLogo(size = 20.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Buscar en Hugging Face", fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            showAddMenu = false
                             onImportLocalGguf()
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -2560,15 +3362,32 @@ fun ModelCatalogCard(
     model: RecommendedModel,
     state: ModelDownloadState,
     isActive: Boolean,
+    deviceCaps: DeviceCapabilities,
     onDownload: () -> Unit,
     onUse: (String) -> Unit,
     onDelete: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val ramCheck = remember(model.sizeMb, deviceCaps) { deviceCaps.assessModelRam(model.sizeMb) }
+    val ramColor = when (ramCheck.status) {
+        RamFitStatus.FITS -> Emerald
+        RamFitStatus.TIGHT -> Amber
+        RamFitStatus.TOO_LARGE -> ErrorRed
+    }
+    var showRamWarnDialog by remember { mutableStateOf(false) }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = CardSurface,
-        border = BorderStroke(1.dp, if (isActive) Cyan else Border),
+        border = BorderStroke(
+            1.dp,
+            when {
+                isActive -> Cyan
+                ramCheck.status == RamFitStatus.TOO_LARGE -> ErrorRed.copy(alpha = 0.7f)
+                ramCheck.status == RamFitStatus.TIGHT -> Amber.copy(alpha = 0.55f)
+                else -> Border
+            },
+        ),
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -2576,16 +3395,43 @@ fun ModelCatalogCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(model.name, color = TextMain, fontWeight = FontWeight.Bold)
-                        if (model.recommended) StatusBadge("Recomendado", Cyan)
+                        Text(model.name, color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                        StatusBadge(
+                            model.category,
+                            when (model.category) {
+                                "Sin censura" -> Color(0xFFF59E0B)
+                                "Rápido" -> Emerald
+                                else -> Cyan
+                            },
+                        )
                     }
                     Text(
-                        "~${model.sizeMb} MB · hidden_size=${model.hiddenSize}",
-                        color = TextMuted,
-                        fontSize = 12.sp,
+                        "~${model.sizeMb} MB · Razonamiento: ${model.reasoningLevel}${if (model.supportsThinking) " (con <think>)" else ""}",
+                        color = if (model.reasoningLevel == "Alto") Emerald else TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = if (model.reasoningLevel == "Alto") FontWeight.SemiBold else FontWeight.Normal,
                     )
+                    Text(
+                        text = when (ramCheck.status) {
+                            RamFitStatus.FITS -> "✓ ${ramCheck.warningMessage}"
+                            RamFitStatus.TIGHT -> "⚠ ${ramCheck.warningMessage}"
+                            RamFitStatus.TOO_LARGE -> "⚠ ${ramCheck.warningMessage}"
+                        },
+                        color = ramColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 15.sp,
+                    )
+                    if (model.description.isNotBlank()) {
+                        Text(
+                            model.description,
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
                 }
                 if (state is ModelDownloadState.Loaded || state is ModelDownloadState.Downloaded) {
                     IconButton(onClick = onDelete) {
@@ -2596,13 +3442,18 @@ fun ModelCatalogCard(
 
             when (val s = state) {
                 is ModelDownloadState.NotDownloaded -> Button(
-                    onClick = onDownload,
+                    onClick = {
+                        if (ramCheck.status == RamFitStatus.TOO_LARGE) showRamWarnDialog = true else onDownload()
+                    },
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Obsidian),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (ramCheck.status == RamFitStatus.TOO_LARGE) ErrorRed else Cyan,
+                        contentColor = Obsidian,
+                    ),
                 ) {
                     Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Descargar", fontWeight = FontWeight.Bold)
+                    Text(if (ramCheck.status == RamFitStatus.TOO_LARGE) "Descargar (no cabe en RAM)" else "Descargar", fontWeight = FontWeight.Bold)
                 }
 
                 is ModelDownloadState.Downloading -> {
@@ -2644,6 +3495,35 @@ fun ModelCatalogCard(
                 }
             }
         }
+    }
+
+    if (showRamWarnDialog) {
+        AlertDialog(
+            onDismissRequest = { showRamWarnDialog = false },
+            containerColor = CardSurface,
+            title = { Text("Advertencia de RAM", color = ErrorRed, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "${model.name} (~${model.sizeMb} MB) requiere aprox. ${ramCheck.estimatedRamMb} MB de RAM y tu dispositivo tiene ${ramCheck.availableRamMb} MB libres (${ramCheck.totalRamMb} MB totales).\n\nEs muy probable que Android cierre la app al cargarlo. ¿Quieres descargarlo de todas formas?",
+                    color = TextMain,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRamWarnDialog = false
+                        onDownload()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Obsidian),
+                ) { Text("Descargar igual", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRamWarnDialog = false }) {
+                    Text("Cancelar", color = TextMuted)
+                }
+            },
+        )
     }
 }
 
